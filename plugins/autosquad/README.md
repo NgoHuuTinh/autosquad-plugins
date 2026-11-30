@@ -12,11 +12,18 @@ Plugin tổng quát, dùng được ở mọi dự án Git. Dự án có sẵn s
 
 ## 1. Cài đặt
 
-**Qua marketplace cục bộ** (chạy trong Claude Code, tại thư mục gốc repo chứa `.claude-plugin/marketplace.json`):
+**Qua marketplace trên GitHub** (cài global cho mọi dự án):
+
+```bash
+claude plugin marketplace add NgoHuuTinh/autosquad-plugins
+claude plugin install autosquad@autosquad --scope user
+```
+
+**Hoặc qua marketplace cục bộ** (chạy trong Claude Code, tại thư mục gốc repo):
 
 ```
 /plugin marketplace add ./
-/plugin install autosquad@agent-radar-local
+/plugin install autosquad@autosquad
 ```
 
 **Hoặc nạp trực tiếp cho một phiên**, không cần cài:
