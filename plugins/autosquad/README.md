@@ -51,6 +51,7 @@ INTAKE → DISCOVERY → SPRINT_PLANNING → [ mỗi story: PLAN → INTERNAL_AP
 - Tạo worktree riêng và nhánh `feat/auto-<slug>` (theo quy ước worktree của dự án nếu có).
 - Mọi hiện vật nằm trong `<worktree>/docs/autopilot/<run-id>/`: `vision.md`, `backlog.md`, `features.json`, `sprint_<n>.md`, `progress.md`, `model-log.md`, `state.json`, `REPORT.md`.
 - Mỗi story Done là một commit **cục bộ** trên nhánh `feat/auto-*`.
+- **Mỗi task có một file plan** `docs/plans/YYYYMMDD_<slug>.md` trong dự án của bạn (xem Mục 2b).
 
 Ngân sách mặc định: 3 sprint, 6 story, 4 giờ, 60 lần nối tiếp, 2 vòng sửa lỗi mỗi story (thêm 1 sau khi leo thang model).
 
@@ -75,6 +76,19 @@ plugins/autosquad/bin/autosquad-run --resume <run-id> [--max-continuations N] [-
 ```
 
 Script chạy `claude -p "/autosquad:run <ý tưởng> [cờ]" --permission-mode acceptEdits`, rồi lặp `claude -p "/autosquad:resume <run-id> [<ý tưởng>]"` cho tới khi `state.json` ở pha kết thúc (`DONE`, `WAITING_ALL`, `BUDGET_EXHAUSTED`, `STALLED`), Stop hook ghi `hook-state.json.stopped_reason` (thoát mã 2, không resume tự động), hoặc chạm `--max-continuations` (mặc định 60, tính cả lần đầu; thoát mã 2). `--dry-run` chỉ in lệnh. Biến `AUTOSQUAD_CLAUDE` đổi đường dẫn lệnh `claude`. Script không ghi file nào. Ý tưởng gửi kèm lệnh resume **chỉ** lấy từ dòng lệnh bạn gõ, không bao giờ từ `state.json` (agent ghi được file đó ⇒ sẽ tự tạo được nguồn duyệt). `--resume <run-id>` không kèm ý tưởng thì gửi `/autosquad:resume <run-id>` trần: story cần plan mới vào WAITING; muốn đội lập plan mới, chạy `--resume <run-id> "<ý tưởng nguyên văn>"`. Không cần mở cửa sổ; phù hợp chạy qua đêm. Quyền tool lấy từ `settings.json` của dự án; script **không** dùng `--dangerously-skip-permissions`, nên lệnh nào chưa được cấp quyền sẽ bị từ chối và story liên quan vào WAITING.
+
+---
+
+## 2b. Plan cho mỗi task (R8)
+
+Mọi story trong backlog — mọi loại (`feat`/`fix`/`refactor`/`docs`), kể cả task chỉ ra tài liệu và item `fix` phát sinh giữa run — có **đúng một file plan** `docs/plans/YYYYMMDD_<slug_snake_case>.md` ở gốc dự án của bạn:
+
+- Dự án chưa có `docs/plans/` → INTAKE tạo thư mục và `docs/plans/README.md` với bảng `Ngày tạo | Chức năng / Tên Plan | Nhánh Git | Kế hoạch Chi tiết | Trạng thái | Pull Request`. Dự án đã có chuẩn plan riêng trong `docs/plans/` → đội theo chuẩn đó; thư mục luôn là `docs/plans/`.
+- Plan có dòng `> **Chốt Chặn 1**:` ngay dưới tiêu đề (bắt đầu `⏳ CHƯA DUYỆT`, sau duyệt nội bộ là dấu AUTOPILOT), phần đầu (run-id, story ID, nhánh, worktree, đường dẫn `vision.md`/`backlog.md`), các mục bắt buộc của chuẩn plan, tiêu chí chấp nhận kèm `verify_cmd` khớp `features.json`.
+- Mỗi plan thêm đúng một dòng vào `docs/plans/README.md`; đội cập nhật trạng thái: `📋 Planned` → `⏳ In Progress` (sau duyệt nội bộ) → `🧪 In QA` (TEST/FIX/REVIEW) → `⏳ Awaiting Approval` (STORY_DONE, chờ Chốt Chặn 2 của bạn). Story vào WAITING → `⏸ Waiting` kèm lý do.
+- Vòng FIX **không tạo plan mới**: mỗi vòng ghi một mục vào phần `## Nhật ký FIX` của plan story.
+- `state.json` có `stories.<id>.plan_path`, `backlog.md` có cột `Plan`, `REPORT.md` liệt kê plan của mọi task.
+- Được cưỡng chế bằng Stop hook (xem Mục 4): thiếu plan hợp lệ thì hook không cho run đi tiếp.
 
 ---
 
@@ -105,9 +119,11 @@ Khai báo trong `hooks/hooks.json`. Session không có tin nhắn người dùng
 
 | Hook | Script | Hành vi |
 | :--- | :--- | :--- |
-| `Stop` | `hooks/stop-continue.mjs` | Run chưa xong và còn ngân sách → chặn dừng, nêu pha kế tiếp. Phát hiện kẹt (không tiến triển, lặp cùng lỗi, tiêu chí dao động). Dừng vì ngân sách/kẹt → ghi `stopped_reason` vào `hook-state.json`. Lỗi nội bộ hoặc không chắc → **cho dừng** |
+| `Stop` | `hooks/stop-continue.mjs` | Run chưa xong và còn ngân sách → chặn dừng, nêu pha kế tiếp. Phát hiện kẹt (không tiến triển, lặp cùng lỗi, tiêu chí dao động). Dừng vì ngân sách/kẹt → ghi `stopped_reason` vào `hook-state.json`. **Kiểm tra plan (R8)**: từ `INTERNAL_APPROVAL` trở về sau, story hiện tại thiếu `stories.<id>.plan_path` / file không tồn tại / nằm ngoài `docs/plans/` / không có dòng `Chốt Chặn 1` trong 20 dòng đầu → chặn dừng, yêu cầu tạo/sửa plan trước khi đi tiếp. Lỗi nội bộ hoặc không chắc → **cho dừng** |
 | `SessionStart` | `hooks/session-start.mjs` | Có run đang chạy → nạp lại `progress.md` + tóm tắt `state.json` vào ngữ cảnh (sau khi mở lại, resume, nén ngữ cảnh) |
 | `PreToolUse` (Bash) | `hooks/guard.mjs` | Từ chối `git push`, `--force`/`-f` ở lệnh git phá hủy, merge/cherry-pick/rebase/reset khi HEAD là `develop`/`main`, `update-ref`/`branch`/refspec `fetch . x:develop`/`checkout -B`/`switch -C` ghi đè `develop`/`main`, `git reset --hard`, ghi (redirect, `tee`, `cp`, `mv`, `ln`, `dd of=`, `sed -i`, mã `-e/-c`…) vào `.claude/hooks|rules/**`, `.claude/settings*.json`, `.claude-plugin/**`, `plugins/*/hooks/**`, lệnh chứa `ĐÃ DUYỆT` kèm thao tác ghi, theo dõi `cd` trong chuỗi lệnh, `git worktree remove`, `git branch -D`, `git commit` ngoài nhánh `feat/auto-*`, `rm -r` ra ngoài worktree (hoặc đích là biến shell), xóa/redirect ghi vào `~/.claude` |
+
+Thứ tự ưu tiên của Stop hook: pha kết thúc / hết ngân sách / kẹt (`STALLED`) luôn cho dừng; chỉ khi còn được chạy tiếp, hook mới kiểm tra plan và nêu thiếu sót trong lý do chạy tiếp (cùng trần 8 lần nối tiếp của Claude Code). Không có run → không can thiệp.
 
 Test của hook chạy bằng `node --test plugins/autosquad/hooks/*.test.mjs`.
 

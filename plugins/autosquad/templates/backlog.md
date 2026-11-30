@@ -8,9 +8,9 @@ Trạng thái: `Ready` · `In Progress` · `Done` · `WAITING` (chờ người d
 
 ## Tổng quan
 
-| ID | Epic | Story | Loại | Giá trị | Rủi ro | Công sức | Phụ thuộc | Trạng thái | Sprint |
-| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| S1 | E1 | <tên ngắn> | feat | 5 | 2 | 2 | — | Ready | — |
+| ID | Epic | Story | Loại | Giá trị | Rủi ro | Công sức | Phụ thuộc | Trạng thái | Sprint | Plan |
+| :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
+| S1 | E1 | <tên ngắn> | feat | 5 | 2 | 2 | — | Ready | — | <docs/plans/YYYYMMDD_slug.md khi đã có> |
 
 ## Epic E1: <tên epic>
 
@@ -23,7 +23,7 @@ Trạng thái: `Ready` · `In Progress` · `Done` · `WAITING` (chờ người d
 - **Vùng mã dự kiến chạm**: <module/thư mục>
 - **Phụ thuộc**: <story khác, hoặc —>
 - **Ghi chú Stop-on-Confirm**: <không có | mục nào>
-- **Plan**: <đường dẫn plan khi đã có>
+- **Plan**: <đường dẫn plan trong `docs/plans/` khi đã có — mọi story đều có plan>
 
 ## WAITING — cần người dùng quyết định
 

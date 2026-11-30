@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Hook `Stop` của plugin autosquad: nối vòng lặp L3 (run) — khi agent định dừng mà run chưa ở pha kết thúc,
 // trả `{"decision":"block","reason":"…"}` để agent chạy tiếp pha kế.
-// Thiết kế: docs/plans/20261130_agile_team_skill.md Mục 3.4, 3.6, 3.9, 3.10 (ADR-1..3).
+// Thiết kế: docs/plans/20261130_agile_team_skill.md Mục 3.4, 3.6, 3.9, 3.10 (ADR-1..3), 3.11 (R8.7: kiểm tra plan).
 //
 // Hợp đồng đầu ra:
 //   - Chạy tiếp: stdout JSON `{"decision":"block","reason":…}`, exit 0.
@@ -30,6 +30,7 @@ import {
   runHookStateWritable,
   runWorktree,
   sha1,
+  storyPlanCheck,
 } from './lib.mjs';
 
 const TAG = 'autosquad stop-continue';
@@ -216,6 +217,10 @@ function main() {
   // SC-08 — lặp cùng lỗi.
   const repeated = repeatedErrors(state.last_errors);
 
+  // R8.7 — từ INTERNAL_APPROVAL trở về sau, story hiện tại phải có plan hợp lệ trong docs/plans/. Đây là chặn có chủ đích
+  // (không phải lỗi nội bộ): chỉ đổi nội dung lý do chạy tiếp; ngân sách/kẹt/pha kết thúc ở trên vẫn ưu tiên cho dừng.
+  const plan = storyPlanCheck(run.dir, state);
+
   hs.continuations += 1;
   hs.stopped_reason = '';
   save();
@@ -224,6 +229,13 @@ function main() {
   const parts = [
     `[autosquad] Run ${runId} chưa kết thúc — pha hiện tại: ${phase}${state.current_story ? `, story ${story}` : ''}.`,
   ];
+  if (!plan.ok) {
+    parts.push(
+      `CHƯA CÓ PLAN HỢP LỆ: tạo/sửa plan của story ${plan.story || story} trong docs/plans/ trước khi đi tiếp — ${plan.problem}. ` +
+        `Plan nằm ở docs/plans/YYYYMMDD_<slug>.md của dự án, có dòng \`> **Chốt Chặn 1**:\` ngay dưới tiêu đề (trong 20 dòng đầu); ` +
+        `ghi đường dẫn vào state.json: stories.${plan.story || '<id>'}.plan_path.`,
+    );
+  }
   if (repeated.length || oscillating.length) {
     const why = [];
     if (repeated.length) why.push(`cùng một lỗi lặp ≥ ${REPEAT_ERROR_LIMIT} lần (hash ${repeated.map((h) => h.slice(0, 12)).join(', ')})`);
@@ -232,7 +244,9 @@ function main() {
       `KHÔNG thử sửa lại: ${why.join('; ')}. Bước kế tiếp: chuyển ${story} sang WAITING (ghi lý do vào state.json.waiting), cập nhật progress.md, rồi chọn story kế tiếp hoặc sang RETRO/FINAL_REPORT nếu không còn story Ready.`,
     );
   } else {
-    parts.push(`Bước kế tiếp: ${NEXT_STEP[phase] ?? 'tiếp tục theo máy trạng thái trong skill autosquad:run'}.`);
+    parts.push(
+      `${plan.ok ? '' : 'Sau khi plan hợp lệ — '}Bước kế tiếp: ${NEXT_STEP[phase] ?? 'tiếp tục theo máy trạng thái trong skill autosquad:run'}.`,
+    );
   }
   parts.push(
     `Đọc ${path.join(run.dir, 'progress.md')} trước khi làm; hoàn tất trọn một pha lớn rồi cập nhật state.json + progress.md.`,

@@ -15,6 +15,9 @@
     "max_continuations": 60,
     "max_fix_rounds": 2
   },
+  "stories": {
+    "S1": { "plan_path": "docs/plans/20261130_idle_alert.md" }
+  },
   "last_errors": [],
   "waiting": []
 }

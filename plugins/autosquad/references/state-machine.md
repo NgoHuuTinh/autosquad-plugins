@@ -8,7 +8,9 @@ INTAKE → DISCOVERY → SPRINT_PLANNING → [ PLAN → INTERNAL_APPROVAL → BU
 
 Pha kết thúc (Stop hook cho dừng): `DONE`, `WAITING_ALL`, `BUDGET_EXHAUSTED`, `STALLED`.
 
-Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan mỗi story). Mọi hiện vật nằm trong `<worktree>/docs/autopilot/<run-id>/`.
+Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan mỗi story, luôn trong `docs/plans/` của dự án — R8). Mọi hiện vật của run nằm trong `<worktree>/docs/autopilot/<run-id>/`.
+
+**Vòng đời trạng thái trong `docs/plans/README.md`** (đúng 1 dòng mỗi plan; SM cập nhật): `📋 Planned` (PLAN) → `⏳ In Progress` (sau duyệt nội bộ, BUILD) → `🧪 In QA` (TEST/FIX/REVIEW) → `⏳ Awaiting Approval` (STORY_DONE; chờ Chốt Chặn 2 của người dùng). Story vào WAITING → `⏸ Waiting` kèm lý do ngắn.
 
 **Quy tắc chung cho mọi pha**
 1. Đầu pha: đọc `state.json` + `progress.md`.
@@ -31,6 +33,7 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 - Worktree theo quy ước của dự án nếu có (`.claude/rules/WORKTREE_WORKFLOW.md` hoặc tương đương), rẽ từ nhánh tích hợp, **không** rẽ từ HEAD đang bẩn.
 - `state.json.idea` = nguyên văn tham số của lệnh (đã trim). Hook so khớp chuỗi này với tin nhắn người dùng để gắn session ↔ run.
 - Cờ ngân sách không hợp lệ (không phải số dương) → dùng mặc định và ghi chú trong `progress.md`.
+- Chuẩn bị `docs/plans/` ở gốc worktree (R8.2): chưa có → tạo thư mục + `docs/plans/README.md` với bảng chuẩn `Ngày tạo | Chức năng / Tên Plan | Nhánh Git | Kế hoạch Chi tiết | Trạng thái | Pull Request`. Dự án đã có chuẩn riêng trong `docs/plans/` → theo chuẩn đó, nhưng thư mục luôn là `docs/plans/`.
 - Baseline CI: chạy bộ kiểm tra chuẩn của dự án một lần. Đỏ sẵn → ghi danh sách lỗi có sẵn; các lỗi này không tính cho story nào, nhưng báo cáo cuối phải nêu.
 - Dừng ngay (không tạo run) khi: ý tưởng rỗng/quá ngắn, không phải repo git, session đã chạy lệnh lập kế hoạch thủ công của dự án.
 
@@ -68,13 +71,15 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 | | |
 | :--- | :--- |
 | **Ai** | BA; thêm Architect khi story chạm kiến trúc, định dạng dữ liệu ngoài, đồng thời, quyền/bảo mật, hợp đồng giữa các module |
-| **Ra** | File plan của story theo chuẩn dự án, trạng thái chưa duyệt |
+| **Ra** | File plan `docs/plans/YYYYMMDD_<slug_snake_case>.md` của story, trạng thái chưa duyệt; `stories.<id>.plan_path` trong `state.json`; 1 dòng `📋 Planned` trong `docs/plans/README.md` |
 | **Kế tiếp** | `INTERNAL_APPROVAL` |
 
 - BA nhận: story + tiêu chí chấp nhận (id trong `features.json`), `vision.md`, đường dẫn worktree, chuẩn plan của dự án (skill/tài liệu lập kế hoạch nếu có).
-- Plan phải có: mục tiêu, danh sách file chạm tới, các bước, kịch bản kiểm thử ánh xạ từng tiêu chí, `verify_cmd` cụ thể cho từng tiêu chí, rủi ro, mục Stop-on-Confirm phát hiện được.
-- BA luôn để plan ở trạng thái chưa duyệt (`⏳ CHƯA DUYỆT` nếu dự án dùng dấu này). BA không tự duyệt.
-- SM cập nhật `verify_cmd` trong `features.json` theo plan.
+- **Mọi story đều có plan** (R8.1), mọi loại `feat|fix|refactor|docs`, kể cả task chỉ ra tài liệu (wishlist, báo cáo, đặc tả) và item `fix` mới phát sinh giữa run. Plan luôn nằm ở `docs/plans/`, không đặt ở `docs/wishlist/` hay nơi khác.
+- Plan phải có (R8.3): dòng `> **Chốt Chặn 1**: ⏳ CHƯA DUYỆT` ngay dưới tiêu đề; phần đầu gồm run-id, story ID, nhánh, worktree, đường dẫn `vision.md`/`backlog.md`; mục tiêu, danh sách file chạm tới, các bước, kịch bản kiểm thử ánh xạ từng tiêu chí, `verify_cmd` cụ thể cho từng tiêu chí (khớp `features.json`), rủi ro, mục Stop-on-Confirm phát hiện được.
+- BA luôn để plan ở trạng thái chưa duyệt (`⏳ CHƯA DUYỆT`). BA không tự duyệt.
+- SM ghi `state.json.stories.<id>.plan_path` (đường dẫn tương đối từ gốc worktree) và cột `Plan` của `backlog.md`; cập nhật `verify_cmd` trong `features.json` theo plan.
+- **Stop hook kiểm tra** (R8.7) từ pha kế tiếp trở đi: thiếu `plan_path`, file không tồn tại, ngoài `docs/plans/`, hoặc không có `Chốt Chặn 1` trong 20 dòng đầu → chặn dừng, yêu cầu tạo/sửa plan.
 - BA báo story chạm Stop-on-Confirm → WAITING, chuyển story kế.
 
 ## INTERNAL_APPROVAL
@@ -91,7 +96,7 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
   ```
   > **Chốt Chặn 1**: ✅ ĐÃ DUYỆT (AUTOPILOT <run-id>) — "<trích ≥ 20 ký tự nguyên văn từ ý tưởng>"
   ```
-  Dự án không dùng dấu Chốt Chặn → vẫn ghi dòng này ngay dưới tiêu đề plan làm bằng chứng.
+  Dự án không dùng dấu Chốt Chặn → vẫn ghi dòng này ngay dưới tiêu đề plan làm bằng chứng. Sau đó đổi dòng README của plan sang `⏳ In Progress`.
 - Một bên không đạt → BA sửa theo góp ý (tối đa 2 vòng), duyệt lại từ đầu cả hai bên.
 - Với story chỉ chạm giao diện nhỏ hoặc tài liệu, bảng định tuyến có thể cho Reviewer dùng model thấp hơn, nhưng **không bỏ** bước duyệt plan.
 
@@ -117,7 +122,8 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 
 - QA chạy: CI chuẩn của dự án, kiểm tra phạm vi của dự án (nếu có), rồi từng `verify_cmd` của story. QA không sửa mã sản phẩm, không sửa test.
 - QA chỉ đọc và chạy lệnh, trả bảng kết quả kèm exit code. SM đổi `status` thành `passing` dựa trên output đó, và chỉ khi lệnh exit 0.
-- Thất bại → `phase: "FIX"`: SM ghi hash lỗi vào `last_errors`, soạn `fix-plan` ngắn (template `fix-plan.md`) rồi giao DEV. Sau khi DEV sửa → quay lại `TEST`.
+- Vào TEST: README plan → `🧪 In QA` (giữ nguyên qua FIX và REVIEW).
+- Thất bại → `phase: "FIX"`: SM ghi hash lỗi vào `last_errors`, thêm một mục vào phần `## Nhật ký FIX` của **chính plan story** (mẫu `templates/fix-plan.md`; không tạo plan mới — R8.5) rồi giao DEV. Sau khi DEV sửa → quay lại `TEST`.
 - Đếm vòng FIX theo story. Hết `max_fix_rounds` → leo thang model cho DEV (xem `model-routing.md`) và thêm đúng 1 vòng. Vẫn thất bại → WAITING.
 - Lỗi không thuộc story (lỗi có sẵn ở baseline, lỗi môi trường) → không tính vòng FIX; ghi thành item `fix` mới trong backlog nếu sửa được, hoặc ghi vào báo cáo.
 - Kiểm thử cần thao tác tay (giao diện, cài đặt) mà agent không làm được → ghi **CHƯA THỰC HIỆN — cần kiểm tra thủ công** kèm checklist; không ghi PASS.
@@ -144,8 +150,8 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 
 Điều kiện vào: mọi tiêu chí của story `passing` + CI PASS + Reviewer `APPROVED`.
 
-1. Cập nhật `backlog.md` (story → Done), `sprint_<n>.md`, bảng tiến độ plan của dự án nếu có.
-2. `git status` → stage **đích danh** từng file của story + thư mục `docs/autopilot/<run-id>/`. Không `git add -A`, không `git add .`. Không stage file bí mật (`.env`, khóa).
+1. Cập nhật `backlog.md` (story → Done), `sprint_<n>.md`, và dòng của plan trong `docs/plans/README.md` → `⏳ Awaiting Approval` (chờ Chốt Chặn 2 của người dùng).
+2. `git status` → stage **đích danh** từng file của story (gồm file plan và `docs/plans/README.md`) + thư mục `docs/autopilot/<run-id>/`. Không `git add -A`, không `git add .`. Không stage file bí mật (`.env`, khóa).
 3. Commit theo quy ước của dự án. Xác nhận nhánh là `feat/auto-*` trước khi commit.
 4. Không push.
 
@@ -184,7 +190,7 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 | DISCOVERY | Có vision, backlog, features | SPRINT_PLANNING |
 | SPRINT_PLANNING | Chọn được story | PLAN |
 | SPRINT_PLANNING | Không còn Ready | FINAL_REPORT |
-| PLAN | Có plan | INTERNAL_APPROVAL |
+| PLAN | Có plan trong `docs/plans/` + `plan_path` | INTERNAL_APPROVAL |
 | INTERNAL_APPROVAL | PO + Reviewer đạt | BUILD |
 | INTERNAL_APPROVAL | Không đạt sau 2 vòng | WAITING → story kế / RETRO |
 | BUILD | DEV xong | TEST |

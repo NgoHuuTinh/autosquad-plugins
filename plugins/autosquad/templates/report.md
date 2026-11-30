@@ -12,9 +12,11 @@
 
 ## 2. Kết quả theo story
 
-| Story | Trạng thái | Tiêu chí passing | Vòng FIX | Plan | Commit |
+Mỗi task (mọi story, kể cả WAITING/Blocked và item `fix` phát sinh) liệt kê đường dẫn plan trong `docs/plans/`.
+
+| Story | Trạng thái | Tiêu chí passing | Vòng FIX | Plan (`docs/plans/…`) | Commit |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| S1 — <tên> | Done | 2/2 | 1 | <đường dẫn> | `<hash>` |
+| S1 — <tên> | Done | 2/2 | 1 | `docs/plans/<YYYYMMDD_slug>.md` | `<hash>` |
 
 ## 3. Cần bạn quyết định (WAITING)
 

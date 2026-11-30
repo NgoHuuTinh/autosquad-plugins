@@ -403,6 +403,63 @@ export function runWorktree(run) {
   return gitToplevel(run.dir) || run.dir;
 }
 
+/**
+ * Pha mà story hiện tại BẮT BUỘC đã có plan hợp lệ trong `docs/plans/` (R8.7): từ INTERNAL_APPROVAL trở về sau.
+ * Không áp cho INTAKE/DISCOVERY/SPRINT_PLANNING/PLAN (đang trong quá trình tạo plan) và các pha kết thúc.
+ * Cũng KHÔNG áp cho RETRO/FINAL_REPORT: lúc đó story cuối đã Done, `current_story` có thể rỗng hoặc trỏ story kế
+ * chưa được lập plan (sprint mới) — chặn ở đây là chặn nhầm; plan của từng story đã được kiểm ở các pha BUILD…STORY_DONE.
+ */
+export const PLAN_REQUIRED_PHASES = new Set(['INTERNAL_APPROVAL', 'BUILD', 'TEST', 'FIX', 'REVIEW', 'STORY_DONE']);
+
+/** Số dòng đầu của plan được tìm dòng `Chốt Chặn 1` (khớp plan-gate của dự án). */
+const PLAN_HEADER_LINES = 20;
+
+/**
+ * Kiểm tra tất định R8.7: story hiện tại phải có plan hợp lệ.
+ * Hợp lệ khi: `state.stories[current_story].plan_path` có mặt; file tồn tại (file thường); nằm trong `docs/plans/`
+ * của git toplevel/worktree của run (đã chuẩn hóa `../`, giải symlink bằng realpath, so khớp không phân biệt hoa thường
+ * như macOS); không phải README.md; 20 dòng đầu có `Chốt Chặn 1`.
+ * Không bao giờ ném lỗi: state hỏng/thiếu `stories` → coi là thiếu plan (khi pha thuộc PLAN_REQUIRED_PHASES).
+ * @param {string} runDir thư mục run (`docs/autopilot/<run-id>`)
+ * @param {any} state nội dung state.json
+ * @returns {{applies: boolean, ok: boolean, story: string, planPath: string, problem: string}}
+ *   `applies` = false → pha chưa yêu cầu plan (ok = true, không có vấn đề).
+ */
+export function storyPlanCheck(runDir, state) {
+  const phase = state && typeof state.phase === 'string' ? state.phase : '';
+  const story = state && typeof state.current_story === 'string' ? state.current_story : '';
+  const res = { applies: false, ok: true, story, planPath: '', problem: '' };
+  if (!PLAN_REQUIRED_PHASES.has(phase)) return res;
+  res.applies = true;
+  const fail = (problem) => ({ ...res, ok: false, problem });
+  try {
+    if (!story) return fail('state.json chưa có current_story nên không xác định được plan');
+    const stories = state.stories;
+    const entry =
+      stories && typeof stories === 'object' && !Array.isArray(stories) && Object.hasOwn(stories, story)
+        ? stories[story]
+        : null;
+    const planPath = entry && typeof entry === 'object' && typeof entry.plan_path === 'string' ? entry.plan_path.trim() : '';
+    if (!planPath) return fail(`state.json chưa có stories.${story}.plan_path`);
+    res.planPath = planPath;
+
+    const worktree = runWorktree({ dir: runDir, state });
+    const base = gitToplevel(worktree) || worktree;
+    const plansDir = realOr(path.join(base, 'docs', 'plans'));
+    const abs = path.resolve(base, planPath); // chuẩn hóa `..`
+    if (!existsSync(abs) || !statSync(abs).isFile()) return fail(`file plan không tồn tại (${planPath})`);
+    const real = realpathSync(abs); // giải symlink: symlink trỏ ra ngoài docs/plans/ bị loại
+    const prefix = `${plansDir.toLowerCase()}${path.sep}`;
+    if (!real.toLowerCase().startsWith(prefix)) return fail(`plan nằm ngoài docs/plans/ (${planPath})`);
+    if (path.basename(real).toLowerCase() === 'readme.md') return fail('plan không được là docs/plans/README.md (bảng tiến độ)');
+    const head = readText(real).normalize('NFC').split('\n').slice(0, PLAN_HEADER_LINES).join('\n');
+    if (!head.includes('Chốt Chặn 1')) return fail(`plan thiếu dòng "> **Chốt Chặn 1**:" trong ${PLAN_HEADER_LINES} dòng đầu (${planPath})`);
+    return res;
+  } catch (err) {
+    return fail(`không kiểm tra được plan (${err instanceof Error ? err.message : String(err)})`);
+  }
+}
+
 export function sha1(s) {
   return createHash('sha1').update(String(s)).digest('hex');
 }

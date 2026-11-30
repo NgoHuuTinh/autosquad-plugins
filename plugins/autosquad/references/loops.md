@@ -68,10 +68,10 @@ TEST thất bại
   → FIX vòng 1 (model mặc định)
   → FIX vòng 2
   → leo thang model (model-routing.md) + đúng 1 vòng nữa
-  → WAITING (ghi fix-plan cuối, output lỗi, giả thuyết còn mở)
+  → WAITING (mục Nhật ký FIX cuối trong plan story: output lỗi, giả thuyết còn mở)
 ```
 
-Mỗi vòng FIX phải có **giả thuyết mới** ghi trong `fix-plan`. Thử lại cùng cách sửa không phải một vòng hợp lệ; cùng lỗi 3 lần cắt vòng lặp bất kể còn bao nhiêu vòng.
+Mỗi vòng FIX ghi một mục vào phần `## Nhật ký FIX` của **plan story** trong `docs/plans/` (mẫu `templates/fix-plan.md`; không tạo plan mới, R8.5), và phải có **giả thuyết mới**. DEV đọc các mục cũ của nhật ký trước khi sửa. Thử lại cùng cách sửa không phải một vòng hợp lệ; cùng lỗi 3 lần cắt vòng lặp bất kể còn bao nhiêu vòng.
 
 ## 6. Chống "xanh giả"
 

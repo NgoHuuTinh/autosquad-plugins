@@ -5,7 +5,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -19,6 +19,7 @@ import {
   isAutopilotSession,
   parseResumeArgs,
   runHookStateWritable,
+  storyPlanCheck,
   userTexts,
 } from './lib.mjs';
 
@@ -163,5 +164,99 @@ describe('lib — runHookStateWritable', () => {
     const outside = path.join(tmp, `nogit${seq++}`);
     mkdirSync(outside);
     assert.equal(runHookStateWritable({ dir: outside }), false);
+  });
+});
+
+describe('lib — storyPlanCheck (R8.7)', () => {
+  const PLAN = '# Plan\n\n> **Chốt Chặn 1**: ⏳ CHƯA DUYỆT\n';
+  function repoWithPlan(rel = 'docs/plans/20261201_x.md', body = PLAN) {
+    const repo = freshRepo();
+    const f = path.join(repo, rel);
+    mkdirSync(path.dirname(f), { recursive: true });
+    writeFileSync(f, body);
+    return repo;
+  }
+  const st = (extra = {}) => ({ run_id: 'r1', phase: 'BUILD', current_story: 'S1', ...extra });
+  const plan = (p) => ({ stories: { S1: { plan_path: p } } });
+
+  it('LIB-09: plan hợp lệ → ok; pha chưa yêu cầu plan → applies=false, ok=true', () => {
+    const repo = repoWithPlan();
+    const dir = makeRun(repo, 'r1', IDEA);
+    const ok = storyPlanCheck(dir, st(plan('docs/plans/20261201_x.md')));
+    assert.deepEqual([ok.applies, ok.ok, ok.story, ok.planPath], [true, true, 'S1', 'docs/plans/20261201_x.md']);
+    for (const phase of ['INTAKE', 'DISCOVERY', 'SPRINT_PLANNING', 'PLAN', 'RETRO', 'FINAL_REPORT', 'DONE', 'STALLED']) {
+      const r = storyPlanCheck(dir, st({ phase }));
+      assert.deepEqual([r.applies, r.ok], [false, true], phase);
+    }
+    for (const phase of ['INTERNAL_APPROVAL', 'BUILD', 'TEST', 'FIX', 'REVIEW', 'STORY_DONE']) {
+      assert.equal(storyPlanCheck(dir, st({ phase })).applies, true, phase);
+    }
+  });
+
+  it('LIB-10: state hỏng / thiếu stories / sai kiểu → "thiếu plan", không ném lỗi', () => {
+    const repo = repoWithPlan();
+    const dir = makeRun(repo, 'r1', IDEA);
+    const bad = [
+      st(),
+      st({ stories: null }),
+      st({ stories: [] }),
+      st({ stories: 'x' }),
+      st({ stories: { S1: null } }),
+      st({ stories: { S1: { plan_path: 42 } } }),
+      st({ stories: { S1: { plan_path: '   ' } } }),
+      st({ stories: { S2: { plan_path: 'docs/plans/20261201_x.md' } } }),
+      st({ current_story: undefined, ...plan('docs/plans/20261201_x.md') }),
+      st({ current_story: '__proto__' }),
+      st({ ...plan('docs/plans/\0x.md') }),
+    ];
+    for (const s of bad) {
+      let r;
+      assert.doesNotThrow(() => (r = storyPlanCheck(dir, s)), JSON.stringify(s));
+      assert.deepEqual([r.applies, r.ok], [true, false], JSON.stringify(s));
+      assert.ok(r.problem, JSON.stringify(s));
+    }
+    // state không phải object: không ném; không có phase → không áp dụng.
+    for (const s of [null, undefined, 'x', 5]) assert.doesNotThrow(() => storyPlanCheck(dir, s));
+  });
+
+  it('LIB-11: file không tồn tại / là thư mục / ngoài docs/plans/ (`../`, symlink, tuyệt đối) / README → không ok', () => {
+    const repo = repoWithPlan();
+    mkdirSync(path.join(repo, 'docs', 'notes'), { recursive: true });
+    writeFileSync(path.join(repo, 'docs', 'notes', 'x.md'), PLAN);
+    writeFileSync(path.join(repo, 'docs', 'plans', 'README.md'), PLAN);
+    mkdirSync(path.join(repo, 'docs', 'plans', 'thudir'));
+    const outside = path.join(tmp, `ngoai${seq++}.md`);
+    writeFileSync(outside, PLAN);
+    symlinkSync(outside, path.join(repo, 'docs', 'plans', 'link.md'));
+    const dir = makeRun(repo, 'r1', IDEA);
+    for (const p of [
+      'docs/plans/khong_co.md',
+      'docs/plans/thudir',
+      'docs/plans/../notes/x.md',
+      'docs/notes/x.md',
+      'docs/plans/link.md',
+      outside,
+      path.join(repo, 'docs', 'notes', 'x.md'),
+      'docs/plans/README.md',
+      '../x.md',
+    ]) {
+      const r = storyPlanCheck(dir, st(plan(p)));
+      assert.equal(r.ok, false, p);
+    }
+    // Đường dẫn tuyệt đối nhưng nằm trong docs/plans/ của repo → ok.
+    assert.equal(storyPlanCheck(dir, st(plan(path.join(repo, 'docs', 'plans', '20261201_x.md')))).ok, true);
+  });
+
+  it('LIB-12: Chốt Chặn 1 phải nằm trong 20 dòng đầu; dùng state.worktree khi có', () => {
+    const body = (n) => `${'dòng\n'.repeat(n)}> **Chốt Chặn 1**: ✅ ĐÃ DUYỆT (AUTOPILOT r1) — "x"\n`;
+    const r19 = repoWithPlan('docs/plans/a.md', body(19)); // dòng 20
+    const r20 = repoWithPlan('docs/plans/a.md', body(20)); // dòng 21
+    assert.equal(storyPlanCheck(makeRun(r19, 'r1', IDEA), st(plan('docs/plans/a.md'))).ok, true);
+    assert.equal(storyPlanCheck(makeRun(r20, 'r1', IDEA), st(plan('docs/plans/a.md'))).ok, false);
+    // state.worktree trỏ checkout khác chứa plan → dùng nó làm gốc.
+    const wt = repoWithPlan('docs/plans/a.md');
+    const dirElsewhere = makeRun(freshRepo(), 'r2', IDEA);
+    assert.equal(storyPlanCheck(dirElsewhere, st({ worktree: wt, ...plan('docs/plans/a.md') })).ok, true);
+    assert.equal(storyPlanCheck(dirElsewhere, st(plan('docs/plans/a.md'))).ok, false);
   });
 });

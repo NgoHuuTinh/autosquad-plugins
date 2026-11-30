@@ -1,5 +1,6 @@
-// Test hợp đồng của hook `Stop` `stop-continue.mjs` (plugin autosquad), kịch bản SC-01…SC-09
-// (docs/plans/20261130_agile_team_skill.md Mục 5.2).
+// Test hợp đồng của hook `Stop` `stop-continue.mjs` (plugin autosquad), kịch bản SC-01…SC-17
+// (docs/plans/20261130_agile_team_skill.md Mục 5.2 và 3.11). Kiểm tra plan R8.7 = SC-12…SC-17
+// (ánh xạ từ ID plan SC-10…SC-15 vì SC-10, SC-11 đã dùng cho develop/main và kẹp ngân sách).
 // Chạy hook đúng như Claude Code: JSON qua stdin; chạy tiếp = stdout `{"decision":"block"}`, cho dừng = stdout rỗng.
 // Repo git giả trong tmpdir, HOME trỏ vào tmpdir — không chạm ~/.claude thật.
 // Chạy: node --test plugins/autosquad/hooks/stop-continue.test.mjs
@@ -7,7 +8,7 @@
 import { after, before, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -277,5 +278,141 @@ describe('stop-continue — nối vòng lặp run', () => {
     const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
     assert.equal(r.stdout, '');
     assert.match(r.stderr, /BUDGET_EXHAUSTED/);
+  });
+});
+
+/** Tạo file plan trong `<repo>/<rel>`; mặc định có dòng Chốt Chặn 1 ngay dưới tiêu đề. */
+function makePlan(repo, rel, body = '# Plan S1\n\n> **Chốt Chặn 1**: ⏳ CHƯA DUYỆT\n\n## 1. Mục tiêu\n') {
+  const f = path.join(repo, rel);
+  mkdirSync(path.dirname(f), { recursive: true });
+  writeFileSync(f, body);
+  return f;
+}
+const withPlan = (planPath) => ({ stories: { S1: { plan_path: planPath } } });
+const PLAN_REASON = /tạo\/sửa plan của story S1 trong docs\/plans\/ trước khi đi tiếp/;
+
+describe('stop-continue — kiểm tra plan của story (R8.7)', () => {
+  it('SC-12 (plan SC-10): phase BUILD, story hiện tại không có plan_path → block, lý do yêu cầu tạo plan trong docs/plans/', () => {
+    for (const stories of [undefined, {}, { S1: {} }, { S2: { plan_path: 'docs/plans/x.md' } }, 'hỏng']) {
+      const repo = freshRepo();
+      makeRun(repo, 'r1', { phase: 'BUILD', stories });
+      const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+      assert.equal(r.out?.decision, 'block', JSON.stringify(stories));
+      assert.match(r.out.reason, PLAN_REASON);
+      assert.match(r.out.reason, /plan_path/);
+    }
+    // Mọi pha từ INTERNAL_APPROVAL trở về sau đều bị kiểm.
+    for (const phase of ['INTERNAL_APPROVAL', 'TEST', 'FIX', 'REVIEW', 'STORY_DONE']) {
+      const repo = freshRepo();
+      makeRun(repo, 'r1', { phase });
+      const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+      assert.match(r.out?.reason ?? '', PLAN_REASON, phase);
+    }
+  });
+
+  it('SC-13 (plan SC-11): plan_path trỏ file không tồn tại → như SC-12', () => {
+    const repo = freshRepo();
+    makeRun(repo, 'r1', { phase: 'BUILD', ...withPlan('docs/plans/20261201_khong_co.md') });
+    const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.equal(r.out?.decision, 'block');
+    assert.match(r.out.reason, PLAN_REASON);
+    assert.match(r.out.reason, /không tồn tại/);
+  });
+
+  it('SC-14 (plan SC-12): plan_path ngoài docs/plans/ (`../`, docs/wishlist/, tuyệt đối, symlink, README) → như SC-12', () => {
+    const outside = makePlan(tmp, `ngoai${seq++}.md`); // file hợp lệ về nội dung nhưng ở ngoài repo
+    const cases = [
+      () => 'docs/plans/../notes/x.md',
+      () => 'docs/wishlist/x.md',
+      (repo) => path.join(repo, 'docs', 'wishlist', 'x.md'),
+      () => 'docs/plans/link.md', // symlink trỏ ra ngoài
+      () => 'docs/plans/README.md',
+      () => 'docs/PLANS_x/../notes/x.md',
+    ];
+    for (const planOf of cases) {
+      const repo = freshRepo();
+      makePlan(repo, 'docs/notes/x.md');
+      makePlan(repo, 'docs/wishlist/x.md');
+      makePlan(repo, 'docs/plans/README.md');
+      symlinkSync(outside, path.join(repo, 'docs', 'plans', 'link.md'));
+      const planPath = planOf(repo);
+      makeRun(repo, 'r1', { phase: 'BUILD', ...withPlan(planPath) });
+      const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+      assert.equal(r.out?.decision, 'block', planPath);
+      assert.match(r.out.reason, PLAN_REASON, planPath);
+      assert.match(r.out.reason, /ngoài docs\/plans\/|README|không tồn tại/, planPath);
+    }
+  });
+
+  it('SC-15 (plan SC-13): plan tồn tại trong docs/plans/ nhưng 20 dòng đầu không có Chốt Chặn 1 → như SC-12', () => {
+    const repo = freshRepo();
+    makePlan(repo, 'docs/plans/20261201_x.md', '# Plan\n\nKhông có dấu duyệt.\n');
+    makeRun(repo, 'r1', { phase: 'BUILD', ...withPlan('docs/plans/20261201_x.md') });
+    let r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.match(r.out?.reason ?? '', PLAN_REASON);
+    assert.match(r.out.reason, /Chốt Chặn 1/);
+
+    // Dòng Chốt Chặn 1 nằm sau dòng thứ 20 → vẫn thiếu.
+    const repo2 = freshRepo();
+    makePlan(repo2, 'docs/plans/20261201_x.md', `${'dòng\n'.repeat(25)}> **Chốt Chặn 1**: ⏳ CHƯA DUYỆT\n`);
+    makeRun(repo2, 'r1', { phase: 'BUILD', ...withPlan('docs/plans/20261201_x.md') });
+    r = run({ cwd: repo2, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.match(r.out?.reason ?? '', PLAN_REASON);
+  });
+
+  it('SC-16 (plan SC-14): phase PLAN / DISCOVERY / SPRINT_PLANNING / INTAKE / RETRO / FINAL_REPORT chưa có plan → không chặn vì lý do plan', () => {
+    for (const phase of ['INTAKE', 'DISCOVERY', 'SPRINT_PLANNING', 'PLAN', 'RETRO', 'FINAL_REPORT']) {
+      const repo = freshRepo();
+      makeRun(repo, 'r1', { phase });
+      const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+      assert.equal(r.out?.decision, 'block', phase); // vẫn chạy tiếp theo máy trạng thái…
+      assert.doesNotMatch(r.out.reason, /CHƯA CÓ PLAN|docs\/plans\//, phase); // …nhưng không vì plan
+    }
+  });
+
+  it('SC-17 (plan SC-15): plan hợp lệ, còn ngân sách → hành vi như SC-02 (block theo pha, không nhắc plan)', () => {
+    const repo = freshRepo();
+    makePlan(repo, 'docs/plans/20261201_x.md');
+    const dir = makeRun(repo, 'r1', { phase: 'BUILD', ...withPlan('docs/plans/20261201_x.md') });
+    const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.equal(r.out?.decision, 'block');
+    assert.match(r.out.reason, /BUILD/);
+    assert.match(r.out.reason, /Bước kế tiếp/);
+    assert.doesNotMatch(r.out.reason, /CHƯA CÓ PLAN/);
+    assert.equal(hookState(dir).continuations, 1);
+  });
+
+  it('SC-17b: thiếu plan nhưng hết ngân sách / kẹt / pha kết thúc / không có run → vẫn cho dừng (thứ tự ưu tiên giữ nguyên)', () => {
+    // Hết ngân sách.
+    let repo = freshRepo();
+    makeRun(repo, 'r1', { phase: 'BUILD', budget: { max_continuations: 1 } }, { hookState: { continuations: 1 } });
+    let r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.equal(r.stdout, '');
+    assert.match(r.stderr, /BUDGET_EXHAUSTED/);
+    // Pha kết thúc.
+    repo = freshRepo();
+    makeRun(repo, 'r1', { phase: 'DONE' });
+    assert.equal(run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) }).stdout, '');
+    // Không có run (SC-01).
+    repo = freshRepo();
+    assert.equal(run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) }).stdout, '');
+    // Kẹt: thiếu plan mà agent không làm gì → 3 lần nối tiếp rồi STALLED (không chặn mãi).
+    repo = freshRepo();
+    const dir = makeRun(repo, 'r1', { phase: 'BUILD' });
+    const t = transcript([runCmd(IDEA)]);
+    for (let i = 1; i <= 4; i++) {
+      r = run({ cwd: repo, transcriptPath: t });
+      if (i <= 3) assert.match(r.out?.reason ?? '', PLAN_REASON, `lần ${i}`);
+    }
+    assert.equal(r.stdout, '');
+    assert.equal(hookState(dir).stopped_reason, 'STALLED');
+  });
+
+  it('SC-17c: vừa thiếu plan vừa lặp lỗi → lý do nêu cả plan lẫn chuyển WAITING', () => {
+    const repo = freshRepo();
+    makeRun(repo, 'r1', { phase: 'FIX', last_errors: ['aa', 'aa', 'aa'] });
+    const r = run({ cwd: repo, transcriptPath: transcript([runCmd(IDEA)]) });
+    assert.match(r.out?.reason ?? '', PLAN_REASON);
+    assert.match(r.out.reason, /KHÔNG thử/);
   });
 });
