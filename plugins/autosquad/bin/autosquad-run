@@ -1,0 +1,155 @@
+#!/usr/bin/env bash
+# Trình chạy headless của plugin autosquad (ADR-1, docs/plans/20261130_agile_team_skill.md Mục 3.10).
+#
+# Vòng ngoài của vòng lặp L3: Claude Code buộc dừng sau 8 lần Stop hook nối tiếp, nên script này chạy
+#   claude -p "/autosquad:run <idea> [cờ]"
+# rồi lặp
+#   claude -p "/autosquad:resume <run-id> [<idea>]"
+# cho tới khi state.json ở pha kết thúc (DONE | WAITING_ALL | BUDGET_EXHAUSTED | STALLED),
+# Stop hook báo dừng vì ngân sách/kẹt (hook-state.json.stopped_reason), hoặc chạm trần max_continuations.
+#
+# An toàn: KHÔNG dùng --dangerously-skip-permissions, KHÔNG dùng --bare; quyền tool lấy từ settings.json
+# của dự án, chỉ thêm --permission-mode acceptEdits. Script không ghi file nào (chỉ đọc state.json).
+#
+# Ý tưởng gửi kèm lệnh resume CHỈ lấy từ dòng lệnh của người dùng ($IDEA), KHÔNG BAO GIỜ từ state.json:
+# state.json do agent ghi, nếu đưa nó vào tin nhắn người dùng thì agent tự tạo được nguồn trích cho dòng duyệt
+# AUTOPILOT (plan-gate luật D) ⇒ tự duyệt. `--resume <id>` không kèm ý tưởng ⇒ gửi "/autosquad:resume <id>" trần;
+# story cần plan mới sẽ vào WAITING.
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB="$SCRIPT_DIR/../hooks/lib.mjs"
+CLAUDE_BIN="${AUTOSQUAD_CLAUDE:-claude}"   # ghi đè được để thử nghiệm
+MAX_CONT=60
+IDEA=""
+RESUME_ID=""
+DRY_RUN=0
+PASS_FLAGS=()
+
+usage() {
+  cat <<'USAGE'
+Cách dùng:
+  autosquad-run [cờ] "<ý tưởng>"          Khởi động run mới rồi tự resume tới khi xong
+  autosquad-run --resume <run-id> [cờ] ["<ý tưởng>"]
+                                          Chạy tiếp run dở: gửi "/autosquad:resume <run-id> [<ý tưởng>]".
+                                          Ý tưởng chỉ lấy từ dòng lệnh này (không bao giờ từ state.json);
+                                          không kèm ý tưởng → story cần plan mới vào WAITING.
+
+Cờ:
+  --max-sprints N         Truyền cho /autosquad:run (mặc định 3)
+  --max-stories N         Truyền cho /autosquad:run (mặc định 6)
+  --max-hours N           Truyền cho /autosquad:run (mặc định 4)
+  --max-continuations N   Trần số lần chạy claude -p (gồm lần đầu), mặc định 60
+  --resume <run-id>       Bỏ bước khởi động, chỉ resume run có sẵn
+  --dry-run               In lệnh sẽ chạy, không gọi claude
+  -h, --help              Hiện trợ giúp
+
+Chạy trong thư mục của repo (hoặc worktree). Cần: claude, node, git.
+Biến môi trường: AUTOSQUAD_CLAUDE (đường dẫn lệnh claude, mặc định "claude").
+USAGE
+}
+
+die() { echo "autosquad-run: $*" >&2; exit 1; }
+
+is_int() { [[ "$1" =~ ^[0-9]+$ ]] && [ "$1" -gt 0 ]; }
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -h|--help) usage; exit 0 ;;
+    --max-sprints|--max-stories|--max-hours)
+      [ $# -ge 2 ] && is_int "$2" || die "$1 cần một số nguyên dương"
+      PASS_FLAGS+=("$1" "$2"); shift 2 ;;
+    --max-continuations)
+      [ $# -ge 2 ] && is_int "$2" || die "$1 cần một số nguyên dương"
+      MAX_CONT="$2"; PASS_FLAGS+=("$1" "$2"); shift 2 ;;
+    --resume)
+      [ $# -ge 2 ] || die "--resume cần run-id"
+      RESUME_ID="$2"; shift 2 ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    --) shift; IDEA="${IDEA:+$IDEA }$*"; break ;;
+    -*) die "cờ không hỗ trợ: $1 (xem --help)" ;;
+    *) IDEA="${IDEA:+$IDEA }$1"; shift ;;
+  esac
+done
+
+if [ -z "$RESUME_ID" ] && [ -z "$IDEA" ]; then
+  usage >&2
+  exit 1
+fi
+command -v node >/dev/null 2>&1 || die "không tìm thấy node"
+[ -f "$LIB" ] || die "không tìm thấy $LIB"
+if [ "$DRY_RUN" -eq 0 ]; then
+  command -v "$CLAUDE_BIN" >/dev/null 2>&1 || die "không tìm thấy lệnh claude ($CLAUDE_BIN)"
+fi
+
+# Truy vấn trạng thái run qua lib.mjs (đọc chịu lỗi).
+# In: "<run_id>\t<phase>\t<stopped_reason>\t<state_file>" hoặc rỗng (không in idea: không dùng state.json làm nguồn ý tưởng).
+run_info() {
+  local mode="$1" key="$2"
+  node --input-type=module -e '
+    import { pathToFileURL } from "node:url";
+    import path from "node:path";
+    const [lib, mode, key] = process.argv.slice(1);
+    const m = await import(pathToFileURL(lib).href);
+    const run = mode === "id" ? m.findRunById(process.cwd(), key) : m.findRunByIdea(process.cwd(), key);
+    if (run && run.state) {
+      const hs = m.readJson(path.join(run.dir, "hook-state.json")) || {};
+      const clean = (s) => String(s ?? "").replace(/[\t\n]/g, " ");
+      process.stdout.write([clean(run.state.run_id), clean(run.state.phase), clean(hs.stopped_reason), run.stateFile].join("\t"));
+    }
+  ' "$LIB" "$mode" "$key" 2>/dev/null || true
+}
+
+is_terminal() {
+  case "$1" in DONE|WAITING_ALL|BUDGET_EXHAUSTED|STALLED) return 0 ;; *) return 1 ;; esac
+}
+
+run_claude() {
+  local prompt="$1"
+  echo "autosquad-run: $CLAUDE_BIN -p \"$prompt\" --permission-mode acceptEdits --output-format text" >&2
+  if [ "$DRY_RUN" -eq 1 ]; then return 0; fi
+  # Lỗi của một lần chạy không dừng vòng ngoài: trạng thái thật nằm ở state.json.
+  "$CLAUDE_BIN" -p "$prompt" --permission-mode acceptEdits --output-format text || \
+    echo "autosquad-run: claude thoát với mã $? — kiểm tra state.json rồi quyết định resume" >&2
+}
+
+COUNT=0
+if [ -z "$RESUME_ID" ]; then
+  START_PROMPT="/autosquad:run $IDEA"
+  if [ ${#PASS_FLAGS[@]} -gt 0 ]; then START_PROMPT="$START_PROMPT ${PASS_FLAGS[*]}"; fi
+  run_claude "$START_PROMPT"
+  COUNT=1
+  [ "$DRY_RUN" -eq 1 ] && { echo "autosquad-run: --dry-run, dừng sau lệnh khởi động" >&2; exit 0; }
+  INFO="$(run_info idea "$IDEA")"
+  [ -n "$INFO" ] || die "không tìm thấy docs/autopilot/*/state.json có idea khớp — INTAKE chưa hoàn tất?"
+  RESUME_ID="$(printf '%s' "$INFO" | cut -f1)"
+fi
+
+while :; do
+  INFO="$(run_info id "$RESUME_ID")"
+  if [ -z "$INFO" ]; then
+    [ "$DRY_RUN" -eq 1 ] && { run_claude "/autosquad:resume $RESUME_ID"; exit 0; }
+    die "không tìm thấy run $RESUME_ID"
+  fi
+  PHASE="$(printf '%s' "$INFO" | cut -f2)"
+  STOPPED="$(printf '%s' "$INFO" | cut -f3)"
+  STATE_FILE="$(printf '%s' "$INFO" | cut -f4)"
+  if is_terminal "$PHASE"; then
+    echo "autosquad-run: run $RESUME_ID kết thúc ở pha $PHASE ($STATE_FILE). Xem REPORT.md cùng thư mục." >&2
+    exit 0
+  fi
+  # Lần đầu của `--resume` do người dùng gọi tường minh: bỏ qua stopped_reason cũ (người dùng đã xử lý WAITING/kẹt).
+  if [ -n "$STOPPED" ] && [ "$COUNT" -gt 0 ]; then
+    echo "autosquad-run: Stop hook đã dừng run $RESUME_ID vì $STOPPED (pha $PHASE). Không resume tự động." >&2
+    exit 2
+  fi
+  if [ "$COUNT" -ge "$MAX_CONT" ]; then
+    echo "autosquad-run: BUDGET_EXHAUSTED — đã chạy $COUNT/$MAX_CONT lần, run $RESUME_ID dừng ở pha $PHASE." >&2
+    exit 2
+  fi
+  # Chỉ kèm ý tưởng người dùng gõ trên dòng lệnh ($IDEA) — nguồn trích hợp lệ cho dòng duyệt AUTOPILOT.
+  # KHÔNG đọc idea từ state.json (agent ghi được ⇒ tự duyệt). Không có $IDEA → resume trần.
+  run_claude "/autosquad:resume $RESUME_ID${IDEA:+ $IDEA}"
+  COUNT=$((COUNT + 1))
+  [ "$DRY_RUN" -eq 1 ] && exit 0
+done

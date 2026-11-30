@@ -1,0 +1,20 @@
+{
+  "run_id": "r20261130-1",
+  "idea": "Thêm cảnh báo khi một phiên idle quá 10 phút",
+  "slug": "idle-alert",
+  "worktree": "/abs/path/to/repo/.claude/worktrees/auto-idle-alert",
+  "branch": "feat/auto-idle-alert",
+  "phase": "INTAKE",
+  "sprint": 1,
+  "current_story": "",
+  "started_at": "2026-11-30T09:00:00+07:00",
+  "budget": {
+    "max_sprints": 3,
+    "max_stories": 6,
+    "max_hours": 4,
+    "max_continuations": 60,
+    "max_fix_rounds": 2
+  },
+  "last_errors": [],
+  "waiting": []
+}

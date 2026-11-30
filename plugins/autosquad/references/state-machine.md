@@ -1,0 +1,202 @@
+# Máy Trạng Thái Autopilot
+
+Chi tiết từng pha của một run `autosquad`. Scrum Master (agent chính) đọc mục tương ứng khi **vào** pha. Giá trị `phase` trong `state.json` đúng bằng tên pha viết hoa ở đây.
+
+```
+INTAKE → DISCOVERY → SPRINT_PLANNING → [ PLAN → INTERNAL_APPROVAL → BUILD → TEST ⇄ FIX → REVIEW → STORY_DONE ] → RETRO → (sprint mới | FINAL_REPORT)
+```
+
+Pha kết thúc (Stop hook cho dừng): `DONE`, `WAITING_ALL`, `BUDGET_EXHAUSTED`, `STALLED`.
+
+Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan mỗi story). Mọi hiện vật nằm trong `<worktree>/docs/autopilot/<run-id>/`.
+
+**Quy tắc chung cho mọi pha**
+1. Đầu pha: đọc `state.json` + `progress.md`.
+2. Cuối pha: ghi `state.json` (pha kế tiếp) rồi `progress.md`. Ghi `state.json` nguyên khối (đọc, sửa trường, ghi lại toàn bộ JSON hợp lệ); không bao giờ ghi `hook-state.json`.
+3. Kiểm tra ngân sách trước khi bắt đầu story hoặc sprint mới.
+4. Gặp việc thuộc Stop-on-Confirm: ghi WAITING, bỏ qua, làm việc độc lập khác (`stop-on-confirm.md`).
+
+---
+
+## INTAKE
+
+| | |
+| :--- | :--- |
+| **Ai** | SM |
+| **Vào** | Người dùng gõ `/autosquad:run "<ý tưởng>" [cờ]` |
+| **Ra** | Worktree + nhánh, `state.json`, `progress.md`, `model-log.md`, baseline CI |
+| **Kế tiếp** | `DISCOVERY` |
+
+- `run-id` = `r<YYYYMMDD>-<n>`; `slug` kebab-case, chỉ `a-z0-9-`, ≤ 40 ký tự.
+- Worktree theo quy ước của dự án nếu có (`.claude/rules/WORKTREE_WORKFLOW.md` hoặc tương đương), rẽ từ nhánh tích hợp, **không** rẽ từ HEAD đang bẩn.
+- `state.json.idea` = nguyên văn tham số của lệnh (đã trim). Hook so khớp chuỗi này với tin nhắn người dùng để gắn session ↔ run.
+- Cờ ngân sách không hợp lệ (không phải số dương) → dùng mặc định và ghi chú trong `progress.md`.
+- Baseline CI: chạy bộ kiểm tra chuẩn của dự án một lần. Đỏ sẵn → ghi danh sách lỗi có sẵn; các lỗi này không tính cho story nào, nhưng báo cáo cuối phải nêu.
+- Dừng ngay (không tạo run) khi: ý tưởng rỗng/quá ngắn, không phải repo git, session đã chạy lệnh lập kế hoạch thủ công của dự án.
+
+## DISCOVERY
+
+| | |
+| :--- | :--- |
+| **Ai** | PO (`autosquad:product-owner`), có agent khảo sát hỗ trợ |
+| **Ra** | `vision.md`, `backlog.md`, `features.json` |
+| **Kế tiếp** | `SPRINT_PLANNING` |
+
+- Khảo sát codebase trước (model rẻ), chỉ chuyển tóm tắt cho PO: cấu trúc module, điểm chạm khả dĩ, lệnh CI, ràng buộc phạm vi.
+- `vision.md`: vấn đề, người dùng, mục tiêu **đo được**, ngoài phạm vi, giả định.
+- `backlog.md`: epic → story; mỗi story có user story, tiêu chí chấp nhận kiểm chứng được, điểm giá trị / rủi ro / công sức, phụ thuộc, loại (`feat|fix|refactor|docs`), trạng thái.
+- Trạng thái story: `Ready` → `In Progress` → `Done`; nhánh rẽ: `WAITING` (chờ người dùng), `Blocked` (phụ thuộc story chưa xong), `Cancelled`.
+- SM sinh `features.json`: mỗi tiêu chí chấp nhận một mục, `status: "failing"`. `id` dạng `<story>-AC<n>`.
+- Giả định PO phải đặt ra để đi tiếp được ghi vào mục Giả định của `vision.md`. Giả định chạm danh mục Stop-on-Confirm → story liên quan vào WAITING thay vì giả định.
+- Ý tưởng quá lớn so với ngân sách: PO vẫn viết backlog đầy đủ, đánh dấu phần vượt ngân sách là "sau run này".
+
+## SPRINT_PLANNING
+
+| | |
+| :--- | :--- |
+| **Ai** | SM/PM |
+| **Ra** | `sprint_<n>.md` |
+| **Kế tiếp** | `PLAN` (story đầu) hoặc `FINAL_REPORT` (không còn Ready) |
+
+- Chọn ≤ 3 story Ready. Thứ tự ưu tiên: gỡ phụ thuộc trước, rồi giá trị cao / rủi ro thấp / công sức nhỏ.
+- Không chọn hai story cùng sửa một vùng mã có nguy cơ xung đột trong một sprint, trừ khi xếp tuần tự.
+- Ghi mục tiêu sprint một câu, đo được.
+- Số story đã làm + số chọn không vượt `max_stories`.
+
+## PLAN
+
+| | |
+| :--- | :--- |
+| **Ai** | BA; thêm Architect khi story chạm kiến trúc, định dạng dữ liệu ngoài, đồng thời, quyền/bảo mật, hợp đồng giữa các module |
+| **Ra** | File plan của story theo chuẩn dự án, trạng thái chưa duyệt |
+| **Kế tiếp** | `INTERNAL_APPROVAL` |
+
+- BA nhận: story + tiêu chí chấp nhận (id trong `features.json`), `vision.md`, đường dẫn worktree, chuẩn plan của dự án (skill/tài liệu lập kế hoạch nếu có).
+- Plan phải có: mục tiêu, danh sách file chạm tới, các bước, kịch bản kiểm thử ánh xạ từng tiêu chí, `verify_cmd` cụ thể cho từng tiêu chí, rủi ro, mục Stop-on-Confirm phát hiện được.
+- BA luôn để plan ở trạng thái chưa duyệt (`⏳ CHƯA DUYỆT` nếu dự án dùng dấu này). BA không tự duyệt.
+- SM cập nhật `verify_cmd` trong `features.json` theo plan.
+- BA báo story chạm Stop-on-Confirm → WAITING, chuyển story kế.
+
+## INTERNAL_APPROVAL
+
+| | |
+| :--- | :--- |
+| **Ai** | PO + Reviewer, hai lần gọi độc lập |
+| **Ra** | Dòng duyệt AUTOPILOT trong plan, hoặc góp ý |
+| **Kế tiếp** | `BUILD`; không đạt sau 2 vòng sửa → WAITING |
+
+- PO trả lời: plan có khớp `vision.md` và tiêu chí chấp nhận của story không; có vượt phạm vi không.
+- Reviewer trả lời: plan có khả thi, đủ test, tuân thủ luật dự án, có rủi ro chưa nêu không. Kết luận `APPROVED` / `REJECTED` kèm lý do.
+- Cả hai đạt → SM ghi:
+  ```
+  > **Chốt Chặn 1**: ✅ ĐÃ DUYỆT (AUTOPILOT <run-id>) — "<trích ≥ 20 ký tự nguyên văn từ ý tưởng>"
+  ```
+  Dự án không dùng dấu Chốt Chặn → vẫn ghi dòng này ngay dưới tiêu đề plan làm bằng chứng.
+- Một bên không đạt → BA sửa theo góp ý (tối đa 2 vòng), duyệt lại từ đầu cả hai bên.
+- Với story chỉ chạm giao diện nhỏ hoặc tài liệu, bảng định tuyến có thể cho Reviewer dùng model thấp hơn, nhưng **không bỏ** bước duyệt plan.
+
+## BUILD
+
+| | |
+| :--- | :--- |
+| **Ai** | DEV |
+| **Ra** | Mã + test trong worktree, chưa commit |
+| **Kế tiếp** | `TEST` |
+
+- Prompt cho DEV: worktree, nhánh, đường dẫn plan, **nguyên dòng duyệt**, danh sách tiêu chí + `verify_cmd`, lệnh tự kiểm.
+- DEV không commit, không push, không thêm phụ thuộc/quyền ngoài plan; điểm lệch plan trả về trong báo cáo.
+- DEV báo cần thứ ngoài plan thuộc Stop-on-Confirm → WAITING; phần đã code giữ nguyên trong working tree nếu vô hại, ngược lại SM yêu cầu DEV hoàn tác **đúng các file DEV đã sửa** (không `reset --hard`).
+
+## TEST ⇄ FIX
+
+| | |
+| :--- | :--- |
+| **Ai** | QA ↔ DEV |
+| **Ra** | `features.json` cập nhật, kết quả CI |
+| **Kế tiếp** | `REVIEW`; hết vòng FIX → leo thang model → WAITING |
+
+- QA chạy: CI chuẩn của dự án, kiểm tra phạm vi của dự án (nếu có), rồi từng `verify_cmd` của story. QA không sửa mã sản phẩm, không sửa test.
+- QA chỉ đọc và chạy lệnh, trả bảng kết quả kèm exit code. SM đổi `status` thành `passing` dựa trên output đó, và chỉ khi lệnh exit 0.
+- Thất bại → `phase: "FIX"`: SM ghi hash lỗi vào `last_errors`, soạn `fix-plan` ngắn (template `fix-plan.md`) rồi giao DEV. Sau khi DEV sửa → quay lại `TEST`.
+- Đếm vòng FIX theo story. Hết `max_fix_rounds` → leo thang model cho DEV (xem `model-routing.md`) và thêm đúng 1 vòng. Vẫn thất bại → WAITING.
+- Lỗi không thuộc story (lỗi có sẵn ở baseline, lỗi môi trường) → không tính vòng FIX; ghi thành item `fix` mới trong backlog nếu sửa được, hoặc ghi vào báo cáo.
+- Kiểm thử cần thao tác tay (giao diện, cài đặt) mà agent không làm được → ghi **CHƯA THỰC HIỆN — cần kiểm tra thủ công** kèm checklist; không ghi PASS.
+
+## REVIEW
+
+| | |
+| :--- | :--- |
+| **Ai** | Reviewer (chỉ đọc) |
+| **Ra** | `APPROVED` / `REJECTED` + danh sách phát hiện |
+| **Kế tiếp** | `STORY_DONE` hoặc `FIX` |
+
+- Reviewer đối chiếu diff với plan, luật phạm vi của dự án, chất lượng test (có làm yếu test không), rủi ro bảo mật/đồng thời.
+- `REJECTED` → về `FIX`, tính vào số vòng FIX của story.
+- Phát hiện mức nhẹ không chặn → ghi thành item mới trong backlog.
+
+## STORY_DONE
+
+| | |
+| :--- | :--- |
+| **Ai** | SM |
+| **Ra** | Một commit cục bộ trên `feat/auto-*` |
+| **Kế tiếp** | `PLAN` (story kế trong sprint) hoặc `RETRO` |
+
+Điều kiện vào: mọi tiêu chí của story `passing` + CI PASS + Reviewer `APPROVED`.
+
+1. Cập nhật `backlog.md` (story → Done), `sprint_<n>.md`, bảng tiến độ plan của dự án nếu có.
+2. `git status` → stage **đích danh** từng file của story + thư mục `docs/autopilot/<run-id>/`. Không `git add -A`, không `git add .`. Không stage file bí mật (`.env`, khóa).
+3. Commit theo quy ước của dự án. Xác nhận nhánh là `feat/auto-*` trước khi commit.
+4. Không push.
+
+## RETRO
+
+| | |
+| :--- | :--- |
+| **Ai** | SM/PM |
+| **Ra** | Mục Review & Retro trong `sprint_<n>.md`, `harness-proposals.md` |
+| **Kế tiếp** | `SPRINT_PLANNING` (sprint mới) hoặc `FINAL_REPORT` |
+
+- Sprint review: story Done / WAITING / chuyển sprint sau; mục tiêu sprint đạt chưa.
+- Retro: điều gì tốn vòng FIX, model nào hay thất bại ở loại việc nào (từ `model-log.md`), tiêu chí nào khó kiểm chứng.
+- Đề xuất cải tiến harness ghi vào `harness-proposals.md`. **Không tự áp dụng**: không sửa hook, rules, settings, bảng định tuyến của dự án.
+- Lỗi phát sinh ngoài story thành item `fix` mới trong backlog.
+
+## FINAL_REPORT
+
+| | |
+| :--- | :--- |
+| **Ai** | SM |
+| **Ra** | `REPORT.md`, commit cục bộ cuối, pha kết thúc trong `state.json` |
+| **Kế tiếp** | Dừng hẳn (Chốt Chặn 2) |
+
+- Chạy lại CI toàn bộ; số liệu lấy từ output thật.
+- Chọn pha kết thúc: `DONE` (không còn Ready, không có WAITING), `WAITING_ALL` (chỉ còn item chờ người dùng), `BUDGET_EXHAUSTED` (chạm giới hạn khi còn việc).
+- Tin nhắn cuối cho người dùng: tóm tắt ngắn, đường dẫn `REPORT.md`, câu hỏi WAITING, lệnh phát hành để người dùng tự chạy. Sau đó không gọi thêm tool nào.
+
+---
+
+## Bảng chuyển pha rút gọn
+
+| Từ | Sự kiện | Tới |
+| :--- | :--- | :--- |
+| INTAKE | Tạo xong state + baseline | DISCOVERY |
+| DISCOVERY | Có vision, backlog, features | SPRINT_PLANNING |
+| SPRINT_PLANNING | Chọn được story | PLAN |
+| SPRINT_PLANNING | Không còn Ready | FINAL_REPORT |
+| PLAN | Có plan | INTERNAL_APPROVAL |
+| INTERNAL_APPROVAL | PO + Reviewer đạt | BUILD |
+| INTERNAL_APPROVAL | Không đạt sau 2 vòng | WAITING → story kế / RETRO |
+| BUILD | DEV xong | TEST |
+| TEST | Tất cả PASS | REVIEW |
+| TEST | Có lỗi, còn vòng | FIX |
+| FIX | DEV sửa xong | TEST |
+| TEST/FIX | Hết vòng sau leo thang, cùng lỗi 3 lần, dao động | WAITING → story kế / RETRO |
+| REVIEW | APPROVED | STORY_DONE |
+| REVIEW | REJECTED | FIX |
+| STORY_DONE | Còn story trong sprint | PLAN |
+| STORY_DONE | Hết story trong sprint | RETRO |
+| RETRO | Còn Ready + còn ngân sách | SPRINT_PLANNING |
+| RETRO | Ngược lại | FINAL_REPORT |
+| Bất kỳ | Chạm ngân sách | FINAL_REPORT (`BUDGET_EXHAUSTED`) |
+| FINAL_REPORT | Báo cáo xong | DONE / WAITING_ALL / BUDGET_EXHAUSTED |

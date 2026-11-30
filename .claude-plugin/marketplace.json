@@ -1,0 +1,16 @@
+{
+  "name": "agent-radar-local",
+  "owner": {
+    "name": "Agent Radar"
+  },
+  "metadata": {
+    "description": "Marketplace cục bộ của repo Agent Radar (plugin autosquad). Local marketplace for the Agent Radar repo."
+  },
+  "plugins": [
+    {
+      "name": "autosquad",
+      "source": "./plugins/autosquad",
+      "description": "Đội agent Scrum tự vận hành từ một ý tưởng: PO, BA, Architect, DEV, QA, Reviewer chạy theo sprint, dừng ở báo cáo nghiệm thu. Autonomous Scrum squad that turns one idea into reviewed local commits."
+    }
+  ]
+}

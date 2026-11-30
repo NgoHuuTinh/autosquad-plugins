@@ -1,0 +1,8 @@
+{
+  "name": "autosquad",
+  "version": "0.1.0",
+  "description": "Đội agent Scrum tự vận hành từ một ý tưởng: tự viết tầm nhìn, backlog, plan, code, test, review theo sprint; không push, dừng ở báo cáo nghiệm thu. Autonomous Scrum squad driven by one idea; never pushes, stops at the acceptance report.",
+  "author": {
+    "name": "Agent Radar"
+  }
+}

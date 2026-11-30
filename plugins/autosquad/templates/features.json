@@ -1,0 +1,16 @@
+[
+  {
+    "id": "S1-AC1",
+    "story": "S1",
+    "criterion": "Mô tả một tiêu chí chấp nhận kiểm chứng được bằng lệnh",
+    "verify_cmd": "lệnh trả exit 0 khi tiêu chí đạt, ví dụ: npm test -- --grep 'S1-AC1'",
+    "status": "failing"
+  },
+  {
+    "id": "S1-AC2",
+    "story": "S1",
+    "criterion": "Tiêu chí thứ hai của story S1",
+    "verify_cmd": "lệnh kiểm chứng thứ hai",
+    "status": "failing"
+  }
+]
