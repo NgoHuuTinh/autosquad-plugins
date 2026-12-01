@@ -27,7 +27,7 @@
 | BUILD | | |
 | TEST ⇄ FIX | | số vòng FIX, có leo thang model không |
 | REVIEW | APPROVED / REJECTED | |
-| STORY_DONE | commit `<hash ngắn>` | |
+| STORY_DONE | commit của run: đã tạo / đã cập nhật (`git commit --amend`) / chưa commit được | không ghi hash; xem `git log --oneline <nhánh tích hợp>..<nhánh của run>` |
 
 ## 4. Sprint Review
 - **Mục tiêu sprint**: đạt / đạt một phần / không đạt — <vì sao>

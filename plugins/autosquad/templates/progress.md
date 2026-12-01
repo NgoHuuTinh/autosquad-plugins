@@ -34,9 +34,9 @@
 | | | |
 
 ## Tiến độ story
-| Story | Trạng thái | Tiêu chí passing | Vòng FIX | Commit |
-| :--- | :--- | :--- | :--- | :--- |
-| | | | | |
+| Story | Trạng thái | Tiêu chí passing | Vòng FIX |
+| :--- | :--- | :--- | :--- |
+| | | | |
 
 ## WAITING
 - <story — lý do một dòng; chi tiết trong backlog.md>

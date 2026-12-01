@@ -1,6 +1,6 @@
 # autosquad
 
-Plugin Claude Code: **đội agent Scrum tự vận hành từ một ý tưởng**. Bạn gõ một lệnh kèm ý tưởng; đội tự viết tầm nhìn và backlog, lập plan, code, test, review theo sprint, commit cục bộ từng story, rồi **dừng ở báo cáo nghiệm thu** để bạn quyết định. Đội không bao giờ push hay gộp vào nhánh tích hợp.
+Plugin Claude Code: **đội agent Scrum tự vận hành từ một ý tưởng**. Bạn gõ một lệnh kèm ý tưởng; đội tự viết tầm nhìn và backlog, lập plan, code, test, review theo sprint, gom toàn bộ thay đổi vào một commit duy nhất (cục bộ) trên nhánh của run, rồi **dừng ở báo cáo nghiệm thu** để bạn quyết định. Đội không bao giờ push hay gộp vào nhánh tích hợp.
 
 ```
 /autosquad:run "Thêm cảnh báo khi một phiên idle quá 10 phút"
@@ -57,7 +57,7 @@ INTAKE → DISCOVERY → SPRINT_PLANNING → [ mỗi story: PLAN → INTERNAL_AP
 
 - Tạo worktree riêng và nhánh `feat/auto-<slug>` (theo quy ước worktree của dự án nếu có).
 - Mọi hiện vật nằm trong `<worktree>/docs/autopilot/<run-id>/`: `vision.md`, `backlog.md`, `features.json`, `sprint_<n>.md`, `progress.md`, `model-log.md`, `state.json`, `REPORT.md`.
-- Mỗi story Done là một commit **cục bộ** trên nhánh `feat/auto-*`.
+- Cả run chỉ để lại một commit duy nhất, **cục bộ**, trên nhánh `feat/auto-*`: tạo ở mốc commit đầu tiên (thường là story Done đầu tiên), các mốc sau (story Done kế, báo cáo cuối, mỗi mốc commit trong session `resume`) cập nhật chính commit đó bằng `git commit --amend`. Xem bằng `git log --oneline <nhánh tích hợp>..<nhánh của run>`.
 - **Mỗi task có một file plan** `docs/plans/YYYYMMDD_<slug>.md` trong dự án của bạn (xem Mục 2b).
 
 Ngân sách mặc định: 3 sprint, 6 story, 4 giờ, 60 lần nối tiếp, 2 vòng sửa lỗi mỗi story (thêm 1 sau khi leo thang model).
@@ -140,7 +140,11 @@ Test của hook chạy bằng `node --test plugins/autosquad/hooks/*.test.mjs`.
 
 **Đội không bao giờ tự làm**, kể cả khi bạn đồng ý giữa run: push, mở PR, merge/cherry-pick vào `develop`/`main`, force-push, `reset --hard`, xóa worktree/nhánh, sửa hook/rules/`settings*.json`, ghi vào `~/.claude`.
 
-**Chốt Chặn 2 là điểm dừng duy nhất.** Cuối run bạn nhận `REPORT.md`: story Done/Waiting, kết quả CI, nhật ký model, chi phí ước tính, danh sách commit cục bộ. Phát hành là việc của bạn (ví dụ `/release-pr` ở dự án có lệnh này).
+**Chốt Chặn 2 là điểm dừng duy nhất.** Cuối run bạn nhận `REPORT.md`: story Done/Waiting, kết quả CI, nhật ký model, chi phí ước tính, commit duy nhất của run (kèm lệnh `git log` để xem). Phát hành là việc của bạn (ví dụ `/release-pr` ở dự án có lệnh này).
+
+**Một commit mỗi run.** Khi dừng ở Chốt Chặn 2, nhánh của run có đúng một commit duy nhất so với nhánh tích hợp, chứa mã và test của các story đã Done, plan, thư mục run và `REPORT.md` (mã/test của story chưa Done ở lại working tree); message tóm tắt cả run và có dòng `Autosquad-Run: <run-id>`. Trước mỗi lần tạo hoặc cập nhật commit, đội kiểm HEAD. Nếu HEAD không phải commit của run (bạn đã commit thêm lên nhánh, commit đã được push, nhánh có từ 2 commit trở lên…), đội không amend, không tạo commit mới, không viết lại lịch sử: thay đổi ở lại working tree và run vào WAITING loại "chưa commit được" để bạn quyết định.
+
+**Run tạo bằng playbook cũ.** Run chạy bằng bản plugin trước (nhiều commit, không có dòng `Autosquad-Run:`) nếu `resume` bằng plugin mới sẽ vào WAITING ở mốc commit kế tiếp. Việc này an toàn: lịch sử nhánh cũ không bị viết lại, thay đổi mới ở lại working tree. Đội không tự gộp nhánh cũ; bạn tự gộp khi phát hành. Muốn run đó chạy tiếp theo mô hình mới thì bạn tự đưa nhánh (ngoài autopilot) về đúng 1 commit có dòng `Autosquad-Run: <run-id>` và chưa push, rồi gõ `/autosquad:resume <run-id>`.
 
 **Stop-on-Confirm.** Việc cần bạn quyết định (thêm phụ thuộc, thêm quyền, chạm mạng/hệ thống, sửa hạ tầng agent, yêu cầu mâu thuẫn, kiến trúc lớn…) không được đội tự chọn: item vào WAITING kèm câu hỏi, đội làm tiếp item độc lập. Chi tiết: `references/stop-on-confirm.md`.
 
@@ -170,7 +174,7 @@ Một số dự án (như repo chứa plugin này) có hook `plan-gate` chặn c
 ### Giới hạn đã biết
 
 - **Hook trong subagent**: cần xác minh ở dry-run E2E xem hook `PreToolUse` chạy trong subagent nhận `transcript_path` của session chính hay của subagent. Nếu là của subagent (mọi entry `isSidechain`, không có lệnh `/autosquad:*`), luật D của plan-gate và guard **không áp dụng** cho lệnh do subagent chạy.
-- **Headless và `git commit`**: `claude -p` không hỏi được quyền; nếu `settings.json` của dự án đặt `Bash(git commit:*)` trong `ask`, commit ở STORY_DONE bị từ chối. Bạn tự quyết: thêm `Bash(git commit:*)` vào `allow` của `.claude/settings.local.json`, hoặc chấp nhận run không commit. Đội không sửa settings.
+- **Headless và `git commit`**: `claude -p` không hỏi được quyền; nếu `settings.json` của dự án đặt `Bash(git commit:*)` trong `ask`, lệnh commit của run (tạo ở mốc commit đầu tiên, `git commit --amend` ở các mốc sau) bị từ chối. Bạn tự quyết: thêm `Bash(git commit:*)` vào `allow` của `.claude/settings.local.json`, hoặc chấp nhận run không commit. Đội không sửa settings.
 - **Chạy test hook bằng glob** `node --test plugins/autosquad/hooks/*.test.mjs` để không sót file test mới.
 - Guard là phép xấp xỉ: không bắt mọi cách ghi file qua Bash (script rời, `git checkout -- <file>`…).
 

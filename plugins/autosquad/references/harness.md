@@ -7,7 +7,7 @@
 | Thành phần | Hiện thực trong `autosquad` | Tác động |
 | :--- | :--- | :--- |
 | **Ngữ cảnh** | `SKILL.md` ngắn + `references/` nạp khi cần; subagent nhận đường dẫn, trả tóm tắt | Agent chính không phình ngữ cảnh qua nhiều sprint |
-| **Trạng thái ngoài ngữ cảnh** | `state.json`, `features.json`, `progress.md`, commit Git theo story | Nén ngữ cảnh hay chết session vẫn chạy tiếp được |
+| **Trạng thái ngoài ngữ cảnh** | `state.json`, `features.json`, `progress.md`, một commit duy nhất của run trên nhánh `feat/auto-*` (cập nhật ở mỗi mốc commit) | Nén ngữ cảnh hay chết session vẫn chạy tiếp được |
 | **Cảm biến** | CI của dự án, kiểm tra phạm vi, `verify_cmd` từng tiêu chí, Reviewer | Story chỉ Done khi **lệnh** xác nhận, không phải khi agent "thấy ổn" |
 | **Cưỡng chế** | Hook duyệt plan của dự án, hook `guard` của plugin, danh sách `deny` trong settings | Ranh giới cứng, không phụ thuộc agent có nhớ luật hay không |
 | **Công cụ & quyền** | Mỗi subagent chỉ có tool cần thiết (PO, Reviewer không ghi được mã) | Giảm phạm vi sai sót |
@@ -31,7 +31,7 @@ Tất cả trong `<worktree run>/docs/autopilot/<run-id>/`. Không dùng `~/.cla
 | `harness-proposals.md` | SM | **Người dùng** | Đề xuất cải tiến, chỉ người dùng áp dụng |
 | `REPORT.md` | SM | Người dùng | Báo cáo nghiệm thu |
 
-`state.json` và `hook-state.json` được commit cùng story để `resume` được ở session khác.
+`state.json` và `hook-state.json` nằm trong commit của run, được cập nhật ở mỗi STORY_DONE và ở FINAL_REPORT, để `resume` được ở session khác.
 
 ## 3. Schema `state.json`
 

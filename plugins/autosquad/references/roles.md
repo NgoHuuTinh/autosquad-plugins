@@ -4,7 +4,7 @@
 
 | Vai | Thực thể | Model mặc định | Được ghi |
 | :--- | :--- | :--- | :--- |
-| **Scrum Master + PM** | Agent chính (skill `run` / `resume`) | Model của phiên chính | `docs/autopilot/<run-id>/`, dòng duyệt trong plan, bảng tiến độ plan, commit cục bộ |
+| **Scrum Master + PM** | Agent chính (skill `run` / `resume`) | Model của phiên chính | `docs/autopilot/<run-id>/`, dòng duyệt trong plan, bảng tiến độ plan, một commit duy nhất của run |
 | **Product Owner** | `autosquad:product-owner` | `fable` | `vision.md`, `backlog.md` |
 | **Business Analyst** | Agent BA của dự án, không có thì `autosquad:ba` | `fable` | Thư mục plan của dự án |
 | **Architect** | Agent thiết kế của dự án, không có thì `autosquad:architect` | `fable`; `opus` khi rủi ro cao | Mục Thiết kế trong plan |
@@ -37,7 +37,7 @@ SM/PM phải là agent chính vì chỉ agent chính gọi được subagent. Ag
 ### Scrum Master + PM (agent chính)
 - Giữ máy trạng thái, ngân sách, `state.json`, `progress.md`, `model-log.md`.
 - Chọn agent + model, viết prompt giao việc, tổng hợp kết quả.
-- Ghi dòng duyệt nội bộ **sau khi** PO và Reviewer cùng đạt. Commit cục bộ ở STORY_DONE.
+- Ghi dòng duyệt nội bộ **sau khi** PO và Reviewer cùng đạt. Tạo commit của run ở mốc commit đầu tiên của run, các mốc sau cập nhật chính commit đó (`git commit --amend`); không tạo commit thứ hai.
 - **Không** tự viết code sản phẩm, không tự viết plan, không tự thẩm định thay Reviewer: tách ngữ cảnh là thứ thay cho việc tách session plan/code.
 
 ### Product Owner

@@ -31,6 +31,7 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 
 - `run-id` = `r<YYYYMMDD>-<n>`; `slug` kebab-case, chỉ `a-z0-9-`, ≤ 40 ký tự.
 - Worktree theo quy ước của dự án nếu có (`.claude/rules/WORKTREE_WORKFLOW.md` hoặc tương đương), rẽ từ nhánh tích hợp, **không** rẽ từ HEAD đang bẩn.
+- Ghi tên nhánh tích hợp (nhánh mà worktree rẽ ra) vào trường "Nhánh tích hợp" của `progress.md`; mọi mốc commit dùng lại tên này (mục "Commit của run").
 - `state.json.idea` = nguyên văn tham số của lệnh (đã trim). Hook so khớp chuỗi này với tin nhắn người dùng để gắn session ↔ run.
 - Cờ ngân sách không hợp lệ (không phải số dương) → dùng mặc định và ghi chú trong `progress.md`.
 - Chuẩn bị `docs/plans/` ở gốc worktree (R8.2): chưa có → tạo thư mục + `docs/plans/README.md` với bảng chuẩn `Ngày tạo | Chức năng / Tên Plan | Nhánh Git | Kế hoạch Chi tiết | Trạng thái | Pull Request`. Dự án đã có chuẩn riêng trong `docs/plans/` → theo chuẩn đó, nhưng thư mục luôn là `docs/plans/`.
@@ -145,15 +146,18 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 | | |
 | :--- | :--- |
 | **Ai** | SM |
-| **Ra** | Một commit cục bộ trên `feat/auto-*` |
+| **Ra** | Commit của run trên `feat/auto-*` được tạo (mốc commit đầu tiên của run) hoặc cập nhật (các mốc sau) — luôn là một commit duy nhất |
 | **Kế tiếp** | `PLAN` (story kế trong sprint) hoặc `RETRO` |
 
 Điều kiện vào: mọi tiêu chí của story `passing` + CI PASS + Reviewer `APPROVED`.
 
-1. Cập nhật `backlog.md` (story → Done), `sprint_<n>.md`, và dòng của plan trong `docs/plans/README.md` → `⏳ Awaiting Approval` (chờ Chốt Chặn 2 của người dùng).
-2. `git status` → stage **đích danh** từng file của story (gồm file plan và `docs/plans/README.md`) + thư mục `docs/autopilot/<run-id>/`. Không `git add -A`, không `git add .`. Không stage file bí mật (`.env`, khóa).
-3. Commit theo quy ước của dự án. Xác nhận nhánh là `feat/auto-*` trước khi commit.
+0. Kiểm chỉ-đọc theo mục "Commit của run", trước khi ghi file nào: `git rev-list --count <nhánh tích hợp>..HEAD`, dấu `Autosquad-Run: <run-id>` trong message của HEAD, `git branch -r --contains HEAD`. Kết quả là HEAD không phải commit của run (kể cả lệnh kiểm lỗi) → không làm các bước dưới: story ghi `WAITING` loại "chưa commit được" trong `backlog.md` và `state.json.waiting`, dòng plan trong `docs/plans/README.md` → `⏸ Waiting (chưa commit được)`, `features.json` giữ `passing`; sang FINAL_REPORT với `WAITING_ALL`.
+1. (Chỉ chạy khi bước 0 đạt) Cập nhật `backlog.md` (story → Done), `sprint_<n>.md`, và dòng của plan trong `docs/plans/README.md` → `⏳ Awaiting Approval` (chờ Chốt Chặn 2 của người dùng).
+2. `git status` → stage **đích danh** từng file của story (gồm file plan và `docs/plans/README.md`) + thư mục `docs/autopilot/<run-id>/`, theo mục "Commit của run". Không `git add -A`, không `git add .`. Không stage file bí mật (`.env`, khóa).
+3. Tạo hoặc cập nhật commit của run theo kết quả bước kiểm: chưa có commit → `git commit`; đã có → `git commit --amend`. Lệnh và message theo mục "Commit của run".
 4. Không push.
+
+Vào STORY_DONE từ `resume` sau khi mục WAITING "chưa commit được" được trả lời: không lập plan, TEST hay REVIEW lại; chạy từ bước 0.
 
 ## RETRO
 
@@ -173,12 +177,65 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 | | |
 | :--- | :--- |
 | **Ai** | SM |
-| **Ra** | `REPORT.md`, commit cục bộ cuối, pha kết thúc trong `state.json` |
+| **Ra** | `REPORT.md` và pha kết thúc trong `state.json`, nằm trong chính commit của run (không có commit báo cáo riêng) |
 | **Kế tiếp** | Dừng hẳn (Chốt Chặn 2) |
 
 - Chạy lại CI toàn bộ; số liệu lấy từ output thật.
 - Chọn pha kết thúc: `DONE` (không còn Ready, không có WAITING), `WAITING_ALL` (chỉ còn item chờ người dùng), `BUDGET_EXHAUSTED` (chạm giới hạn khi còn việc).
+- Trước khi ghi `REPORT.md`, chạy cùng bước kiểm chỉ-đọc như STORY_DONE. HEAD không phải commit của run → vẫn viết `REPORT.md` nhưng không commit, pha kết thúc `WAITING_ALL`.
+- Sau khi ghi `REPORT.md`, `progress.md` và pha kết thúc: đưa chúng vào commit của run theo mục "Commit của run" (`git commit --amend`; run chưa có commit nào thì đây là lần tạo commit). Không tạo commit riêng cho báo cáo.
+- Story chưa Done: file plan của nó vào commit, mã/test ở lại working tree (mục "Commit của run").
+- Tự kiểm trước khi dừng: `git rev-list --count <nhánh tích hợp>..HEAD` phải in `1`, và `git -C <đường dẫn tuyệt đối của worktree> status --porcelain -- docs/autopilot/<run-id>` không in ra gì. Không đạt (kể cả lệnh lỗi) → không tự gộp, không `reset`/`rebase`; ghi kết quả thật vào `progress.md` và `state.json.waiting` (để lại trong working tree), nêu trong tin nhắn cuối để người dùng quyết định.
 - Tin nhắn cuối cho người dùng: tóm tắt ngắn, đường dẫn `REPORT.md`, câu hỏi WAITING, lệnh phát hành để người dùng tự chạy. Sau đó không gọi thêm tool nào.
+
+## Commit của run
+
+Mỗi run chỉ để lại **một commit duy nhất** trên nhánh `feat/auto-*`, chứa toàn bộ mã, test, file plan, `docs/plans/README.md`, thư mục `docs/autopilot/<run-id>/` và `REPORT.md`. Commit được tạo một lần rồi **cuốn chiếu**: mốc commit đầu tiên của run tạo commit (thường là STORY_DONE đầu tiên; là FINAL_REPORT nếu chưa story nào Done), mọi mốc sau cập nhật chính commit đó bằng `git commit --amend`. Mọi lúc nhánh có tối đa 1 commit so với nhánh tích hợp; khi dừng ở Chốt Chặn 2 có đúng 1.
+
+**Mốc commit**: mỗi STORY_DONE, FINAL_REPORT, và mọi mốc đó trong session `resume`. Ngoài các mốc này không commit.
+
+**Nhánh tích hợp** là nhánh mà nhánh của run rẽ ra ở INTAKE (nhánh tích hợp của dự án, hoặc nhánh mặc định). SM ghi tên nhánh này vào trường "Nhánh tích hợp" của `progress.md` ở INTAKE và dùng lại ở mọi mốc.
+
+**Kiểm trước mỗi mốc commit** (chỉ đọc, làm **trước** khi ghi bất kỳ file nào của mốc đó): xác nhận nhánh hiện tại là `feat/auto-*` của run, rồi chạy `git rev-list --count <nhánh tích hợp>..HEAD`:
+
+| Kết quả | HEAD là gì | Làm gì |
+| :--- | :--- | :--- |
+| `0` | Run chưa có commit | Tạo commit bằng `git commit` (lần duy nhất của run) |
+| `1`, message của HEAD có dòng `Autosquad-Run: <run-id>` đúng run-id này, **và** `git branch -r --contains HEAD` không in ra gì | Commit của run, chưa bị đẩy đi | Cập nhật bằng `git commit --amend`, viết lại message theo hiện trạng mới |
+| Mọi trường hợp khác (từ 2 commit trở lên; 1 commit nhưng thiếu dấu run-id; commit đã có trên nhánh remote; lệnh kiểm lỗi hoặc không in ra số) | HEAD **không phải commit của run** | Không amend, không tạo commit mới, không `reset`/`rebase`, không viết lại lịch sử. Xem dưới |
+
+- Lệnh `git rev-list --count` lỗi (nhánh tích hợp không có ở local, sai tên, exit khác 0) hoặc output rỗng: **không** coi là `0`; xử lý như HEAD không phải commit của run.
+- Kiểm dấu run-id: trong output của `git log -1 --format=%B` phải có một dòng khớp nguyên dòng `Autosquad-Run: <run-id>` (ví dụ lọc bằng `grep -qx`). Không đòi đó là dòng cuối cùng: công cụ có thể thêm trailer khác (ví dụ `Co-Authored-By:`) trong cùng khối trailer.
+- Các lệnh git của bước kiểm và bước tự kiểm (ví dụ `git status --porcelain -- docs/autopilot/<run-id>`) viết với `git -C <đường dẫn tuyệt đối của worktree>` ở đầu, đồng bộ với lệnh commit.
+
+**Khi HEAD không phải commit của run** (người dùng đã commit thêm lên nhánh, commit của run đã được push, run được tạo bằng bản playbook cũ, hoặc lệnh kiểm lỗi):
+1. Giữ nguyên mọi thay đổi trong working tree, không stage.
+2. Ghi một mục loại **"chưa commit được"** vào `state.json.waiting` và `backlog.md`: hiện trạng (`git log --oneline <nhánh tích hợp>..HEAD`, hoặc thông báo lỗi của lệnh kiểm) và yêu cầu duy nhất cho người dùng — tự đưa nhánh, ngoài autopilot, về trạng thái qua được bước kiểm (đúng 1 commit có dòng `Autosquad-Run: <run-id>` và chưa có trên nhánh remote; hoặc 0 commit so với nhánh tích hợp) rồi gõ `/autosquad:resume <run-id>`.
+3. Ở STORY_DONE: story vừa xong ghi `WAITING` trong `backlog.md`, dòng plan trong `docs/plans/README.md` → `⏸ Waiting (chưa commit được)`; các tiêu chí trong `features.json` **giữ `passing`**, kết quả `APPROVED` của Reviewer giữ nguyên (story đã qua TEST và REVIEW, chỉ thiếu commit). Không bắt đầu story mới; sang FINAL_REPORT với `WAITING_ALL`.
+4. Ở FINAL_REPORT: vẫn viết `REPORT.md` và đặt pha kết thúc, để trong working tree, không commit; nêu rõ trong `REPORT.md` và tin nhắn cuối.
+5. Khi `resume` và mục này đã được người dùng trả lời: story **không** về `Ready`, không lập plan lại, không TEST/REVIEW lại; vào thẳng STORY_DONE, chạy lại bước kiểm, đạt thì tạo/cập nhật commit của run, chưa đạt thì giữ `WAITING` và trình lại hiện trạng. Mục WAITING loại này phát sinh ở FINAL_REPORT thì không gắn story nào: `resume` đặt `phase: "FINAL_REPORT"` và chạy lại bước kiểm (xem `skills/resume/SKILL.md` Mục 3).
+
+**Stage**: đích danh từng file, không `git add -A`, không `git add .`, không stage file bí mật (`.env`, khóa). Mỗi mốc stage file của story vừa Done (mã, test, file plan, `docs/plans/README.md`) và thư mục `docs/autopilot/<run-id>/`. Không push.
+
+**Lệnh commit**: truyền message qua stdin, không qua file tạm: `git -C <đường dẫn tuyệt đối của worktree> commit -F - <<'EOF' … EOF` (lần tạo) hoặc `git -C <đường dẫn tuyệt đối của worktree> commit --amend -F - <<'EOF' … EOF` (các lần sau). Không ghi file message bằng Bash, không dùng `cd "$VAR"` hay `-C "$VAR"` (hook `guard` từ chối khi không xác định được thư mục); message không chép nguyên dòng duyệt của plan.
+
+**Message** theo quy ước commit của dự án, tóm tắt cả run (không tóm tắt riêng story vừa xong), viết lại ở mỗi mốc:
+
+    <type>(<scope>): <tóm tắt cả run trong một dòng>
+
+    Run <run-id>: <ý tưởng rút gọn>
+
+    Story:
+    - <id> (<loại>): <tên story> — Done
+    Chưa xong: <id> (<trạng thái>), … | không có
+
+    Autosquad-Run: <run-id>
+
+`<type>` lấy theo story Done có loại nặng nhất (`feat` > `fix` > `refactor` > `docs`); chưa có story Done thì dùng `docs`. Dòng `Autosquad-Run: <run-id>` là dấu nhận diện commit của run, nằm trong khối trailer cuối message, có thể đứng cùng trailer khác.
+
+**Không ghi hash**: mỗi lần amend đổi hash, và một commit không thể chứa hash của chính nó. Không ghi hash của commit vào `state.json`, `progress.md`, `sprint_<n>.md`, `REPORT.md` hay bất kỳ file nào nằm trong commit; khi cần chỉ tới commit, ghi lệnh `git log --oneline <nhánh tích hợp>..<nhánh của run>`.
+
+**Story chưa Done ở FINAL_REPORT** (đang `WAITING`, `Blocked`, hoặc dở dang vì `BUDGET_EXHAUSTED`): mã và test của story đó ở lại working tree, không stage. File plan của nó (kèm `## Nhật ký FIX`), `docs/plans/README.md`, thư mục run và `REPORT.md` vẫn vào commit của run: đó là hồ sơ, không phải kết quả Done.
 
 ---
 
@@ -202,6 +259,7 @@ Một **run** = 1 worktree + 1 nhánh `feat/auto-<slug>` + N plan (một plan m�
 | REVIEW | REJECTED | FIX |
 | STORY_DONE | Còn story trong sprint | PLAN |
 | STORY_DONE | Hết story trong sprint | RETRO |
+| STORY_DONE | HEAD không phải commit của run | WAITING → FINAL_REPORT (`WAITING_ALL`) |
 | RETRO | Còn Ready + còn ngân sách | SPRINT_PLANNING |
 | RETRO | Ngược lại | FINAL_REPORT |
 | Bất kỳ | Chạm ngân sách | FINAL_REPORT (`BUDGET_EXHAUSTED`) |

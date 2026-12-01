@@ -25,7 +25,7 @@ allowed-tools: Read, Glob, Grep, Bash(git worktree list:*), Bash(git rev-parse:*
 - `features.json` (nếu có): đếm `passing` / tổng.
 - `backlog.md` (nếu có): số story Done / Ready / WAITING.
 - `progress.md`: vài dòng cuối (việc kế tiếp).
-- `git log --oneline <nhánh tích hợp>..<nhánh của run>`: commit cục bộ của run (nhánh nhìn thấy được từ mọi worktree, không cần đổi thư mục).
+- `git log --oneline <nhánh tích hợp>..<nhánh của run>`: commit duy nhất của run (nhánh nhìn thấy được từ mọi worktree, không cần đổi thư mục). Không có dòng nào: run chưa tới mốc commit đầu tiên. Từ 2 dòng trở lên: nhánh không còn đúng mô hình (run tạo bằng playbook cũ, hoặc có commit thêm ngoài run); báo đúng số dòng đọc được, không sửa gì.
 
 ## 3. Trình bày
 

@@ -1,0 +1,31 @@
+{
+  "run_id": "r20261202-1",
+  "idea": "\"tôi muốn khi giao ý tưởng thì chỉ nhận lại 1 commit duy nhất khi hoàn thành, hiện tại khi sử dụng `autosquad` trả về rất nhiều commit làm cho branch của anh rất rối",
+  "slug": "single-commit-per-run",
+  "worktree": "/Users/tonyngo/antigravity/autosquad-plugins-auto-single-commit-per-run",
+  "branch": "feat/auto-single-commit-per-run",
+  "phase": "DONE",
+  "sprint": 1,
+  "current_story": "",
+  "started_at": "2026-12-02T01:37:13+07:00",
+  "budget": {
+    "max_sprints": 3,
+    "max_stories": 6,
+    "max_hours": 4,
+    "max_continuations": 60,
+    "max_fix_rounds": 2
+  },
+  "stories": {
+    "S1": {
+      "plan_path": "docs/plans/20261202_single_commit_per_run.md"
+    },
+    "S2": {
+      "plan_path": "docs/plans/20261202_single_commit_templates_readme.md"
+    },
+    "S3": {
+      "plan_path": "docs/plans/20261202_resume_wording_fix.md"
+    }
+  },
+  "last_errors": [],
+  "waiting": []
+}

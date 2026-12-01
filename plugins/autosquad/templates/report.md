@@ -1,6 +1,6 @@
 # Báo Cáo Nghiệm Thu — Run `<run-id>`
 
-> **Chốt Chặn 2**: run đã dừng ở đây. Đội **không** push, **không** gộp vào nhánh tích hợp, **không** phát hành. Mọi thay đổi nằm trên nhánh `<feat/auto-slug>` dưới dạng commit cục bộ, chờ bạn quyết định.
+> **Chốt Chặn 2**: run đã dừng ở đây. Đội **không** push, **không** gộp vào nhánh tích hợp, **không** phát hành. Mọi thay đổi nằm trên nhánh `<feat/auto-slug>` trong một commit duy nhất của run (cục bộ, chưa push), chờ bạn quyết định. Trường hợp chưa commit được: xem Mục 7.
 
 - **Ý tưởng gốc**: > <nguyên văn>
 - **Kết thúc với pha**: `DONE | WAITING_ALL | BUDGET_EXHAUSTED | STALLED` — <một câu lý do>
@@ -14,9 +14,9 @@
 
 Mỗi task (mọi story, kể cả WAITING/Blocked và item `fix` phát sinh) liệt kê đường dẫn plan trong `docs/plans/`.
 
-| Story | Trạng thái | Tiêu chí passing | Vòng FIX | Plan (`docs/plans/…`) | Commit |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| S1 — <tên> | Done | 2/2 | 1 | `docs/plans/<YYYYMMDD_slug>.md` | `<hash>` |
+| Story | Trạng thái | Tiêu chí passing | Vòng FIX | Plan (`docs/plans/…`) |
+| :--- | :--- | :--- | :--- | :--- |
+| S1 — <tên> | Done | 2/2 | 1 | `docs/plans/<YYYYMMDD_slug>.md` |
 
 ## 3. Cần bạn quyết định (WAITING)
 
@@ -59,11 +59,13 @@ Chi phí là **ước tính** từ `model-log.md`, không phải hóa đơn.
 
 ## 7. Thay đổi trong Git
 
-- Commit cục bộ trên `<feat/auto-slug>` (so với `<nhánh tích hợp>`):
+- Cả run nằm trong một commit duy nhất trên `<feat/auto-slug>` so với `<nhánh tích hợp>`, message có dòng `Autosquad-Run: <run-id>`. Xem bằng lệnh:
   ```
-  <git log --oneline>
+  git -C <worktree> log --oneline <nhánh tích hợp>..<feat/auto-slug>
   ```
-- Thay đổi chưa commit còn trong working tree: <không có | danh sách + lý do>
+  File này nằm trong chính commit đó và commit được cập nhật bằng `git commit --amend` (hash đổi mỗi lần), nên không ghi hash ở đây.
+- Kết quả bước kiểm trước mốc commit: <tạo commit mới | cập nhật commit của run | chưa commit được — HEAD không phải commit của run: hiện trạng + việc cần bạn làm (xem Mục 3)>
+- Thay đổi chưa commit còn trong working tree: <không có | danh sách + lý do, ví dụ mã/test của story chưa Done>
 - Đã xác nhận: không có push; nhánh tích hợp không đổi.
 
 ## 8. Điểm lệch & rủi ro còn lại

@@ -23,7 +23,7 @@ Agent tự động là các vòng lặp lồng nhau. Mỗi vòng phải có đ�
 | Vòng FIX / story | `max_fix_rounds` | 2 (+1 sau leo thang) | — |
 
 - SM kiểm tra trước mỗi story và mỗi sprint; Stop hook kiểm tra giờ và số lần nối tiếp ở mỗi lần dừng.
-- Chạm giới hạn giữa một story: **không** bắt đầu pha mới; ghi hiện trạng story vào `progress.md`, sang FINAL_REPORT với `BUDGET_EXHAUSTED`. Việc dở giữ nguyên trong working tree, không commit như thể đã Done.
+- Chạm giới hạn giữa một story: **không** bắt đầu pha mới; ghi hiện trạng story vào `progress.md`, sang FINAL_REPORT với `BUDGET_EXHAUSTED`. Mã và test của story dở giữ nguyên trong working tree, không stage, không đưa vào commit của run như thể đã Done; thư mục run, `REPORT.md` và file plan của story dở vẫn vào commit đó ở FINAL_REPORT (áp dụng cho mọi story chưa Done, xem `state-machine.md` mục "Commit của run").
 - Ngân sách chỉ được nới bởi người dùng (tham số lệnh, hoặc nói rõ khi `resume`). Đội không tự nới.
 
 ## 3. Vòng L3 được nối như thế nào

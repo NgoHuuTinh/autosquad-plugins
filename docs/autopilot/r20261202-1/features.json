@@ -1,0 +1,107 @@
+[
+  {
+    "id": "S1-AC1",
+    "story": "S1",
+    "criterion": "`skills/run/SKILL.md` và `references/state-machine.md` cùng nêu quy tắc một commit duy nhất của run và cách cập nhật commit đó ở các mốc sau.",
+    "verify_cmd": "grep -q \"một commit duy nhất\" plugins/autosquad/skills/run/SKILL.md && grep -qF \"git commit --amend\" plugins/autosquad/skills/run/SKILL.md && grep -q \"một commit duy nhất\" plugins/autosquad/references/state-machine.md && grep -qF \"git commit --amend\" plugins/autosquad/references/state-machine.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC2",
+    "story": "S1",
+    "criterion": "FINAL_REPORT không còn tạo commit báo cáo riêng: `REPORT.md` và pha kết thúc nằm trong chính commit duy nhất.",
+    "verify_cmd": "! grep -rqE \"Commit cục bộ báo cáo|commit cục bộ cuối\" plugins/autosquad/skills plugins/autosquad/references",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC3",
+    "story": "S1",
+    "criterion": "FINAL_REPORT có bước tự kiểm số commit của nhánh so với nhánh tích hợp trước khi dừng ở Chốt Chặn 2.",
+    "verify_cmd": "grep -qF \"git rev-list --count\" plugins/autosquad/skills/run/SKILL.md && grep -qF \"git rev-list --count\" plugins/autosquad/references/state-machine.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC4",
+    "story": "S1",
+    "criterion": "`skills/resume/SKILL.md` nêu rõ resume (kể cả sau khi trả lời WAITING ở Chốt Chặn 2) không sinh commit mới mà cập nhật commit duy nhất của run.",
+    "verify_cmd": "grep -q \"một commit duy nhất\" plugins/autosquad/skills/resume/SKILL.md && grep -qF -- \"--amend\" plugins/autosquad/skills/resume/SKILL.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC5",
+    "story": "S1",
+    "criterion": "Playbook nêu điều kiện an toàn trước khi amend: nếu HEAD không phải commit của run (người dùng đã commit thêm lên nhánh, hoặc commit của run đã được push) thì không amend, không viết lại lịch sử, đưa vào WAITING/báo cáo.",
+    "verify_cmd": "grep -q \"không phải commit của run\" plugins/autosquad/references/state-machine.md && grep -q \"không phải commit của run\" plugins/autosquad/skills/resume/SKILL.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC6",
+    "story": "S1",
+    "criterion": "`references/harness.md` và `references/roles.md` không còn mô tả commit theo từng story.",
+    "verify_cmd": "! grep -rqE \"commit Git theo story|được commit cùng story\" plugins/autosquad/references && grep -q \"một commit duy nhất\" plugins/autosquad/references/harness.md && grep -q \"một commit duy nhất\" plugins/autosquad/references/roles.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC7",
+    "story": "S1",
+    "criterion": "Message của commit duy nhất theo quy ước commit của dự án và tóm tắt cả run kèm danh sách story.",
+    "verify_cmd": "grep -q \"tóm tắt cả run\" plugins/autosquad/skills/run/SKILL.md",
+    "status": "passing"
+  },
+  {
+    "id": "S1-AC8",
+    "story": "S1",
+    "criterion": "Không sửa mã hook; CI của dự án vẫn PASS.",
+    "verify_cmd": "git diff --quiet develop -- plugins/autosquad/hooks/guard.mjs plugins/autosquad/hooks/stop-continue.mjs plugins/autosquad/hooks/session-start.mjs plugins/autosquad/hooks/lib.mjs plugins/autosquad/hooks/hooks.json && node --test plugins/autosquad/hooks/*.test.mjs && bash -n plugins/autosquad/bin/autosquad-run",
+    "status": "passing"
+  },
+  {
+    "id": "S2-AC1",
+    "story": "S2",
+    "criterion": "`README.md` của plugin không còn mô tả \"commit từng story\"/\"danh sách commit\", và nêu run trả về một commit duy nhất.",
+    "verify_cmd": "! grep -qE \"commit cục bộ từng story|Mỗi story Done là một commit|danh sách commit cục bộ\" plugins/autosquad/README.md && grep -q \"một commit duy nhất\" plugins/autosquad/README.md",
+    "status": "passing"
+  },
+  {
+    "id": "S2-AC2",
+    "story": "S2",
+    "criterion": "`templates/report.md` không còn cột `Commit` theo từng story; mục \"Thay đổi trong Git\" mô tả một commit duy nhất.",
+    "verify_cmd": "! grep -qE \"\\| Commit \\|\" plugins/autosquad/templates/report.md && grep -q \"một commit duy nhất\" plugins/autosquad/templates/report.md",
+    "status": "passing"
+  },
+  {
+    "id": "S2-AC3",
+    "story": "S2",
+    "criterion": "`templates/sprint.md` và `templates/progress.md` không còn yêu cầu ghi hash commit theo story.",
+    "verify_cmd": "! grep -qF \"hash ngắn\" plugins/autosquad/templates/sprint.md && ! grep -qE \"\\| Commit \\|\" plugins/autosquad/templates/progress.md",
+    "status": "passing"
+  },
+  {
+    "id": "S2-AC4",
+    "story": "S2",
+    "criterion": "`skills/run/SKILL.md` (mô tả nội dung `REPORT.md`) và `skills/status/SKILL.md` nói về commit duy nhất của run thay cho \"danh sách commit\".",
+    "verify_cmd": "! grep -rqF \"danh sách commit cục bộ\" plugins/autosquad && grep -q \"commit duy nhất\" plugins/autosquad/skills/status/SKILL.md",
+    "status": "passing"
+  },
+  {
+    "id": "S2-AC5",
+    "story": "S2",
+    "criterion": "Không còn chỗ nào trong tài liệu plugin (ngoài thư mục `hooks/`) mâu thuẫn với các chuỗi cũ đã liệt kê; không sửa mã hook; CI vẫn PASS.",
+    "verify_cmd": "! grep -rqE \"commit cục bộ từng story|Mỗi story Done là một commit|commit Git theo story|được commit cùng story|Commit cục bộ báo cáo|commit cục bộ cuối|danh sách commit cục bộ\" plugins/autosquad/README.md plugins/autosquad/skills plugins/autosquad/references plugins/autosquad/templates plugins/autosquad/agents && git diff --quiet develop -- plugins/autosquad/hooks/guard.mjs plugins/autosquad/hooks/stop-continue.mjs plugins/autosquad/hooks/session-start.mjs plugins/autosquad/hooks/lib.mjs plugins/autosquad/hooks/hooks.json && node --test plugins/autosquad/hooks/*.test.mjs && bash -n plugins/autosquad/bin/autosquad-run",
+    "status": "passing"
+  },
+  {
+    "id": "S3-AC1",
+    "story": "S3",
+    "criterion": "Ngoại lệ \"chưa commit được\" ở `skills/resume/SKILL.md` Mục 3 nói STORY_DONE chạy lại từ bước 0 (kiểm → cập nhật backlog/README → commit), không lập plan/TEST/REVIEW lại; bỏ câu \"STORY_DONE chỉ chạy lại bước kiểm rồi tạo/cập nhật commit\".",
+    "verify_cmd": "grep -q \"chạy lại từ bước 0\" plugins/autosquad/skills/resume/SKILL.md && ! grep -qF \"STORY_DONE chỉ chạy lại bước kiểm\" plugins/autosquad/skills/resume/SKILL.md",
+    "status": "passing"
+  },
+  {
+    "id": "S3-AC2",
+    "story": "S3",
+    "criterion": "Câu cuối Mục 6 của `skills/resume/SKILL.md` chỉ khẳng định thư mục `docs/autopilot/<run-id>/` sạch tại Chốt Chặn 2 (khi commit được), không khẳng định cả working tree sạch; không sửa mã hook; CI vẫn PASS.",
+    "verify_cmd": "! grep -qF \"Tại Chốt Chặn 2 working tree sạch\" plugins/autosquad/skills/resume/SKILL.md && grep -qF \"docs/autopilot/<run-id>/\" plugins/autosquad/skills/resume/SKILL.md && git diff --quiet develop -- plugins/autosquad/hooks/guard.mjs plugins/autosquad/hooks/stop-continue.mjs plugins/autosquad/hooks/session-start.mjs plugins/autosquad/hooks/lib.mjs plugins/autosquad/hooks/hooks.json && node --test plugins/autosquad/hooks/*.test.mjs && bash -n plugins/autosquad/bin/autosquad-run",
+    "status": "passing"
+  }
+]
